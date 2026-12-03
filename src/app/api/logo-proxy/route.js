@@ -1,17 +1,42 @@
-
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED_HOSTS = [
-  "cloud.appwrite.io",
-  "api.bnmiindia.org",
-];
+const APPWRITE_ENDPOINT =
+  process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT;
+
+const APPWRITE_PROJECT_ID =
+  process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID;
+
+// Approved Appwrite origins
+const ALLOWED_ORIGINS = new Set([
+  "https://cloud.appwrite.io",
+  "https://fra.cloud.appwrite.io",
+  "https://api.bnmiindia.org",
+]);
+
+// Automatically allow your configured Appwrite endpoint
+if (APPWRITE_ENDPOINT) {
+  try {
+    const endpoint = new URL(APPWRITE_ENDPOINT);
+
+    if (endpoint.protocol === "https:") {
+      ALLOWED_ORIGINS.add(endpoint.origin);
+    }
+  } catch {
+    console.error("Invalid Appwrite endpoint configuration");
+  }
+}
 
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
+
     const imageUrl = searchParams.get("url");
+
+    // ==========================================
+    // VALIDATE IMAGE URL
+    // ==========================================
 
     if (!imageUrl) {
       return NextResponse.json(
@@ -23,7 +48,7 @@ export async function GET(request) {
     let parsedUrl;
 
     try {
-      parsedUrl = new URL(imageUrl);
+      parsedUrl = new URL(imageUrl.trim());
     } catch {
       return NextResponse.json(
         { error: "Invalid image URL" },
@@ -31,14 +56,31 @@ export async function GET(request) {
       );
     }
 
-    console.log("PROXY REQUEST HOST:", parsedUrl.hostname);
-    console.log("PROXY REQUEST PATH:", parsedUrl.pathname);
+    console.log(
+      "PROXY REQUEST HOST:",
+      parsedUrl.hostname
+    );
 
-    // Allow only known Appwrite hosts
+    console.log(
+      "PROXY REQUEST PATH:",
+      parsedUrl.pathname
+    );
+
+    // ==========================================
+    // VALIDATE APPWRITE HOST
+    // ==========================================
+
     if (
       parsedUrl.protocol !== "https:" ||
-      !ALLOWED_HOSTS.includes(parsedUrl.hostname)
+      parsedUrl.username ||
+      parsedUrl.password ||
+      !ALLOWED_ORIGINS.has(parsedUrl.origin)
     ) {
+      console.error(
+        "BLOCKED IMAGE HOST:",
+        parsedUrl.hostname
+      );
+
       return NextResponse.json(
         {
           error: "Unapproved Appwrite hostname",
@@ -48,20 +90,19 @@ export async function GET(request) {
       );
     }
 
-    // Validate Appwrite storage URL
-    const parts = parsedUrl.pathname.split("/");
+    // ==========================================
+    // VALIDATE APPWRITE STORAGE PATH
+    // ==========================================
 
     const validPath =
-      parts.length === 8 &&
-      parts[1] === "v1" &&
-      parts[2] === "storage" &&
-      parts[3] === "buckets" &&
-      Boolean(parts[4]) &&
-      parts[5] === "files" &&
-      Boolean(parts[6]) &&
-      parts[7] === "view";
+      /^\/v1\/storage\/buckets\/[A-Za-z0-9._-]+\/files\/[A-Za-z0-9._-]+\/(view|preview|download)\/?$/;
 
-    if (!validPath) {
+    if (!validPath.test(parsedUrl.pathname)) {
+      console.error(
+        "INVALID STORAGE PATH:",
+        parsedUrl.pathname
+      );
+
       return NextResponse.json(
         {
           error: "Invalid Appwrite storage path",
@@ -71,46 +112,147 @@ export async function GET(request) {
       );
     }
 
-    const response = await fetch(parsedUrl.toString(), {
-      method: "GET",
-      cache: "no-store",
-    });
+    // ==========================================
+    // VALIDATE PROJECT ID
+    // ==========================================
+
+    if (!APPWRITE_PROJECT_ID) {
+      return NextResponse.json(
+        { error: "Appwrite project configuration missing" },
+        { status: 500 }
+      );
+    }
+
+    const requestedProject =
+      parsedUrl.searchParams.get("project");
+
+    if (
+      requestedProject &&
+      requestedProject !== APPWRITE_PROJECT_ID
+    ) {
+      return NextResponse.json(
+        { error: "Invalid Appwrite project" },
+        { status: 400 }
+      );
+    }
+
+    parsedUrl.searchParams.set(
+      "project",
+      APPWRITE_PROJECT_ID
+    );
+
+    parsedUrl.hash = "";
+
+    // ==========================================
+    // FETCH IMAGE FROM APPWRITE
+    // ==========================================
+
+    const response = await fetch(
+      parsedUrl.toString(),
+      {
+        method: "GET",
+
+        cache: "no-store",
+
+        redirect: "manual",
+
+        signal: AbortSignal.timeout(20000),
+
+        headers: {
+          Accept: "image/*",
+          "X-Appwrite-Project": APPWRITE_PROJECT_ID,
+        },
+      }
+    );
+
+    // Do not follow unvalidated external redirects
+    if (
+      response.status >= 300 &&
+      response.status < 400
+    ) {
+      return NextResponse.json(
+        {
+          error: "Appwrite redirected the image request",
+        },
+        { status: 502 }
+      );
+    }
+
+    // ==========================================
+    // HANDLE APPWRITE ERRORS
+    // ==========================================
 
     if (!response.ok) {
-      const details = await response.text();
-
-      console.error("APPWRITE IMAGE ERROR:", {
-        status: response.status,
-        details,
-      });
+      console.error(
+        "APPWRITE IMAGE ERROR:",
+        response.status
+      );
 
       return NextResponse.json(
         {
           error: "Appwrite image retrieval failed",
           status: response.status,
-          details: details.slice(0, 500),
         },
         { status: response.status }
       );
     }
 
+    // ==========================================
+    // VALIDATE IMAGE CONTENT
+    // ==========================================
+
     const contentType =
       response.headers.get("content-type") || "";
 
-    if (!contentType.startsWith("image/")) {
+    const mimeType = contentType
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+
+    const supportedImages = [
+      "image/png",
+      "image/jpeg",
+      "image/jpg",
+      "image/webp",
+      "image/gif",
+      "image/bmp",
+      "image/avif",
+      "image/x-png",
+    ];
+
+    if (!supportedImages.includes(mimeType)) {
       return NextResponse.json(
-        { error: "Invalid image content type", contentType },
+        {
+          error: "Invalid image content type",
+          contentType,
+        },
         { status: 415 }
       );
     }
 
     const buffer = await response.arrayBuffer();
 
+    if (!buffer.byteLength) {
+      return NextResponse.json(
+        { error: "Image file is empty" },
+        { status: 422 }
+      );
+    }
+
+    // ==========================================
+    // RETURN IMAGE
+    // ==========================================
+
     return new Response(buffer, {
       status: 200,
+
       headers: {
         "Content-Type": contentType,
-        "Cache-Control": "private, max-age=300",
+
+        "Content-Length": String(buffer.byteLength),
+
+        "Cache-Control": "private, no-store",
+
         "X-Content-Type-Options": "nosniff",
       },
     });
@@ -119,7 +261,9 @@ export async function GET(request) {
     console.error("LOGO PROXY ERROR:", error);
 
     return NextResponse.json(
-      { error: error.message },
+      {
+        error: "Image proxy request failed",
+      },
       { status: 500 }
     );
   }
