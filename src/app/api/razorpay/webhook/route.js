@@ -201,6 +201,16 @@ export async function POST(request) {
 
     const notes = orderEntity.notes || {};
 
+    // Ignore online learning course payments.
+// They are handled by the learning webhook.
+
+if (notes.purpose === "bnmi_learning") {
+  return NextResponse.json({
+    success: true,
+    message: "Learning order ignored",
+  });
+}
+
     const franchiseId = notes.franchiseId;
 
     if (!franchiseId) {

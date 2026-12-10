@@ -22,7 +22,7 @@ const ALLOWED_EXTENSIONS = [
   ".mp4",
   ".webm",
   ".mov",
-  ".m4v",
+  ".m4v",  
 ];
 
 export async function POST(request) {
