@@ -6,27 +6,18 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-// ==========================================
-// CONFIGURATION
-// ==========================================
-
-export const STUDENT_COOKIE =
-  "bnmi_student_session";
+export const STUDENT_COOKIE = "bnmi_student_session";
 
 const SESSION_DURATION = 8 * 60 * 60;
 
 // ==========================================
-// GET SESSION SECRET
+// SESSION SECRET
 // ==========================================
 
 function getSecret() {
-  const secret =
-    process.env.STUDENT_SESSION_SECRET;
+  const secret = process.env.STUDENT_SESSION_SECRET;
 
-  if (
-    !secret ||
-    !/^[a-f0-9]{64}$/i.test(secret)
-  ) {
+  if (!secret || !/^[a-f0-9]{64}$/i.test(secret)) {
     throw new Error(
       "STUDENT_SESSION_SECRET is not configured correctly."
     );
@@ -36,7 +27,7 @@ function getSecret() {
 }
 
 // ==========================================
-// SAFE STRING COMPARISON
+// SAFE COMPARISON
 // ==========================================
 
 export function safeEqual(a, b) {
@@ -95,20 +86,28 @@ export function createStudentSession(student) {
     JSON.stringify(payload)
   ).toString("base64url");
 
-  const signature = sign(
+  return `${encoded}.${sign(
     `student-session:${encoded}`
-  );
-
-  return `${encoded}.${signature}`;
+  )}`;
 }
 
 // ==========================================
-// READ AND VERIFY STUDENT SESSION
+// VERIFY WEBSITE AND MOBILE SESSIONS
 // ==========================================
 
 export function readStudentSession(request) {
-  const token = request.cookies
-    .get(STUDENT_COOKIE)?.value;
+  const authorization =
+    request.headers.get("authorization");
+
+  // Mobile uses a Bearer token.
+  // Website uses the existing HttpOnly cookie.
+
+  const token =
+    authorization !== null
+      ? /^Bearer ([A-Za-z0-9_.-]+)$/i.exec(
+          authorization
+        )?.[1]
+      : request.cookies?.get(STUDENT_COOKIE)?.value;
 
   if (!token || token.length > 4096) {
     return null;
@@ -127,12 +126,7 @@ export function readStudentSession(request) {
       `student-session:${encoded}`
     );
 
-    if (
-      !safeEqual(
-        signature,
-        expectedSignature
-      )
-    ) {
+    if (!safeEqual(signature, expectedSignature)) {
       return null;
     }
 
@@ -156,14 +150,13 @@ export function readStudentSession(request) {
     }
 
     return payload;
-
   } catch {
     return null;
   }
 }
 
 // ==========================================
-// COOKIE SETTINGS
+// WEBSITE COOKIE SETTINGS
 // ==========================================
 
 export function studentCookieOptions() {
