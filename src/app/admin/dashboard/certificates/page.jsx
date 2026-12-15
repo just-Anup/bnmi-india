@@ -11,11 +11,6 @@
   const CERT_COLLECTION = "certificates";
   const BUCKET_ID = "6986e8a4001925504f6b";
 
-  const CACHE_KEY = "bnmi-certificate-cache";
-
-  const CACHE_TIME = 60 * 60 * 1000; // 1 Hour
-
-
 
   export default function CertificateApprovalPage() {
 
@@ -586,65 +581,111 @@
         alert("Failed to open certificate");
       }
     };
+ 
     // ===============================
-    // 🔹 LOAD DATA
-    // ===============================
-    useEffect(() => {
+// 🔹 GLOBAL CERTIFICATE SEARCH
+// ===============================
 
-      const cache =
-        localStorage.getItem(CACHE_KEY);
+const [revision, setRevision] = useState(0);
+const [loadError, setLoadError] = useState("");
 
-      if (cache && page === 0) {
+// Refresh certificates
+const loadCertificates = () => {
+  setRevision((prev) => prev + 1);
+};
 
-        const parsed = JSON.parse(cache);
+// ===============================
+// 🔹 LOAD CERTIFICATES
+// ===============================
 
-        if (Date.now() - parsed.time < CACHE_TIME) {
+useEffect(() => {
+  let cancelled = false;
 
-          setCertificates(parsed.certificates);
-          setLoading(false);
-          return;
+  const term = search.trim();
 
+  setLoading(true);
+  setLoadError("");
+  setCertificates([]);
+  setHasMore(false);
+
+  const timer = setTimeout(
+    async () => {
+      try {
+        const queries = [];
+
+        // ===============================
+        // 🔍 SEARCH ALL CERTIFICATES
+        // ===============================
+
+        if (term) {
+          queries.push(
+            Query.or([
+              Query.contains("studentName", term),
+              Query.contains("franchiseName", term),
+            ])
+          );
         }
 
-      }
+        // ===============================
+        // 🔹 FETCH MATCHING CERTIFICATES
+        // ===============================
 
-      localStorage.removeItem(CACHE_KEY);
-
-      loadCertificates();
-
-    }, [page]);
-
-    const loadCertificates = async () => {
-      try {
         const res = await databases.listDocuments(
           DATABASE_ID,
           CERT_COLLECTION,
           [
+            ...queries,
+
             Query.orderDesc("$createdAt"),
-            Query.limit(LIMIT),
-            Query.offset(page * LIMIT)
+
+            Query.limit(LIMIT + 1),
+
+            Query.offset(page * LIMIT),
           ]
         );
 
-        setCertificates(res.documents);
+        if (cancelled) return;
 
-        setHasMore(res.documents.length === LIMIT);
+        // Display 10 certificates per page
+        setCertificates(
+          res.documents.slice(0, LIMIT)
+        );
 
-        if (page === 0) {
-          localStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify({
-              certificates: res.documents,
-              time: Date.now(),
-            })
-          );
-        }
+        // Check whether another page exists
+        setHasMore(
+          res.documents.length > LIMIT
+        );
+
       } catch (err) {
-        console.log(err);
+        if (cancelled) return;
+
+        console.error(
+          "CERTIFICATE SEARCH ERROR:",
+          err
+        );
+
+        setLoadError(
+          "Unable to load certificates. Please refresh and try again."
+        );
+
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
-    };
+    },
+
+    // Wait 300ms after typing
+    term ? 300 : 0
+  );
+
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
+
+}, [search, page, revision, LIMIT]);
+
 
     const calculateOverallPercentage = async (studentId) => {
 
@@ -1428,71 +1469,174 @@ else if (marks >= 40) finalGrade = "C";
       return `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${photoId}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`;
     };
 
-    if (loading) return <p className="p-10">Loading...</p>;
+
 
     return (
 
       <div className="min-h-screen bg-gray-100 p-4 md:p-6">
 
-        {/* HEADER */}
-        <div className="mb-6">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-800">
-            Certificate Approval Panel
-          </h1>
-          <button
-            onClick={() => {
+    {/* HEADER */}
 
-              localStorage.removeItem(CACHE_KEY);
+<div className="mb-6">
 
-              loadCertificates();
+  <h1 className="text-2xl md:text-3xl font-bold text-gray-800">
+    Certificate Approval Panel
+  </h1>
 
-            }}
-            className="mt-4 bg-blue-600 text-white px-4 py-2 rounded-lg"
-          >
-            🔄 Refresh Data
-          </button>
-          <p className="text-gray-500 text-sm">
-            Manage and approve student certificates
-          </p>
-          <div className="mt-5">
-            <input
-              type="text"
-              placeholder="Search by student name or franchise..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full border rounded-xl px-4 py-3 shadow-sm focus:ring-2 focus:ring-blue-500 outline-none"
-            />
-          </div>
+  <button
+    onClick={loadCertificates}
+    className="mt-4 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition"
+  >
+    🔄 Refresh Data
+  </button>
+
+  <p className="text-gray-500 text-sm mt-2">
+    Manage and approve student certificates
+  </p>
+
+  {/* GLOBAL SEARCH */}
+
+  <div className="mt-5 relative">
+
+    <input
+      type="text"
+      placeholder="Search by student name or franchise..."
+      value={search}
+      onChange={(e) => {
+        setPage(0);
+        setSearch(e.target.value);
+      }}
+      className="w-full bg-white border border-gray-200 rounded-xl pl-12 pr-20 py-4 shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-gray-800"
+    />
+
+    {/* SEARCH ICON */}
+
+    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
+      🔍
+    </span>
+
+    {/* CLEAR BUTTON */}
+
+    {search && (
+      <button
+        type="button"
+        onClick={() => {
+          setSearch("");
+          setPage(0);
+        }}
+        className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-medium text-red-500 hover:text-red-700 transition"
+      >
+        Clear
+      </button>
+    )}
+
+  </div>
+
+  {/* SEARCH INFORMATION */}
+
+  {search.trim() && !loading && !loadError && (
+    <div className="mt-3 bg-blue-50 border border-blue-100 rounded-lg px-4 py-3">
+
+      <p className="text-sm text-blue-700">
+        Search results for{" "}
+        <span className="font-semibold">
+          "{search.trim()}"
+        </span>
+      </p>
+
+    </div>
+  )}
+
+</div>
+
+   {/* LIST */}
+
+<div className="flex flex-col gap-5">
+
+  {/* LOADING */}
+
+  {loading && (
+    <div
+      role="status"
+      className="bg-white rounded-xl shadow-sm p-10 flex flex-col items-center justify-center gap-4"
+    >
+
+      <div className="w-10 h-10 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin" />
+
+      <p className="text-gray-500 font-medium">
+        {search.trim()
+          ? "Searching all certificates..."
+          : "Loading certificates..."}
+      </p>
+
+    </div>
+  )}
+
+  {/* ERROR */}
+
+  {loadError && (
+    <div
+      role="alert"
+      className="bg-red-50 border border-red-200 rounded-xl p-6 text-center"
+    >
+
+      <p className="text-red-600 font-medium">
+        {loadError}
+      </p>
+
+      <button
+        onClick={loadCertificates}
+        className="mt-3 bg-red-600 text-white px-5 py-2 rounded-lg hover:bg-red-700 transition"
+      >
+        Try Again
+      </button>
+
+    </div>
+  )}
+
+  {/* NO RESULTS */}
+
+  {!loading &&
+    !loadError &&
+    certificates.length === 0 && (
+
+      <div className="bg-white rounded-xl shadow-sm p-10 text-center">
+
+        <div className="text-5xl mb-4">
+          🔍
         </div>
 
-        {/* LIST */}
-        <div className="flex flex-col gap-5">
+        <h3 className="text-lg font-semibold text-gray-700">
+          No certificates found
+        </h3>
 
-          {certificates.length === 0 && (
-            <div className="bg-white rounded-xl shadow p-10 text-center text-gray-500">
-              No certificates found
-            </div>
-          )}
+        <p className="text-gray-400 text-sm mt-2">
+          {search.trim()
+            ? "Try searching with another student or franchise name."
+            : "No certificates are available."}
+        </p>
 
-          {certificates
-            .filter((c) => {
+        {search.trim() && (
+          <button
+            onClick={() => {
+              setSearch("");
+              setPage(0);
+            }}
+            className="mt-5 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg transition"
+          >
+            Clear Search
+          </button>
+        )}
 
-              const text = search.toLowerCase();
+      </div>
 
-              return (
-                (c.studentName || "")
-                  .toLowerCase()
-                  .includes(text) ||
+    )}
 
-                (c.franchiseName || "")
-                  .toLowerCase()
-                  .includes(text)
-              );
+  {/* CERTIFICATE RESULTS */}
 
-            })
-            .map((c, index) => {
+  {certificates.map((c, index) => {
 
-              const photoUrl = getPhoto(c.photoId)
+    const photoUrl = getPhoto(c.photoId);
 
               return (
                 <div
@@ -1614,7 +1758,7 @@ else if (marks >= 40) finalGrade = "C";
         <div className="flex justify-center gap-4 mt-8">
 
           <button
-            disabled={page === 0}
+            disabled={loading || page === 0}
             onClick={() => setPage((p) => p - 1)}
             className="px-4 py-2 rounded bg-gray-300 disabled:opacity-50"
           >
@@ -1626,7 +1770,7 @@ else if (marks >= 40) finalGrade = "C";
           </span>
 
           <button
-            disabled={!hasMore}
+            disabled={loading || !hasMore}
             onClick={() => setPage((p) => p + 1)}
             className="px-4 py-2 rounded bg-blue-600 text-white disabled:opacity-50"
           >

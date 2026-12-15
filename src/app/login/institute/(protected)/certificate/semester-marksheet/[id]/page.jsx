@@ -6,37 +6,115 @@ import { Query } from "appwrite";
 import * as htmlToImage from "html-to-image";
 import QRCode from "qrcode";
 
-const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+const DATABASE_ID =
+  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
 
 const ADMISSION_COLLECTION = "student_admissions";
 const CERTIFICATE_COLLECTION = "certificates";
-
 const RESULT_COLLECTION = "exam_results";
+const FRANCHISE_COLLECTION = "franchise_approved";
 
-const BUCKET_ID = "6986e8a4001925504f6b";
+// =========================================================
+// CONVERT FRANCHISE SIGNATURE TO BASE64
+// =========================================================
+
+async function loadSignature(source) {
+  if (!source) return "";
+
+  if (source.startsWith("data:image/")) {
+    return source;
+  }
+
+  const urls = [source];
+
+  // Use existing logo proxy as fallback
+  if (/^https:\/\//i.test(source)) {
+    urls.push(
+      `/api/logo-proxy?url=${encodeURIComponent(source)}`
+    );
+  }
+
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+
+      if (!response.ok) {
+        continue;
+      }
+
+      const blob = await response.blob();
+
+      const dataUrl = await new Promise(
+        (resolve, reject) => {
+          const reader = new FileReader();
+
+          reader.onload = () => {
+            resolve(reader.result);
+          };
+
+          reader.onerror = () => {
+            reject(reader.error);
+          };
+
+          reader.readAsDataURL(blob);
+        }
+      );
+
+      // Check whether the signature is a valid image
+      const image = new Image();
+
+      image.src = dataUrl;
+
+      await image.decode();
+
+      return dataUrl;
+    } catch (error) {
+      console.warn(
+        "Signature loading failed. Trying fallback.",
+        error
+      );
+    }
+  }
+
+  return "";
+}
+
+// =========================================================
+// SEMESTER MARKSHEET
+// =========================================================
 
 export default function PrintMarksheetSemester() {
   const [student, setStudent] = useState(null);
+
   const [marksArray, setMarksArray] = useState([]);
+
   const [qrCode, setQrCode] = useState("");
-  const [courseData, setCourseData] = useState(null);
-  const [certificateData, setCertificateData] = useState(null);
-  const [resultData, setResultData] = useState(null);
+
   const [loading, setLoading] = useState(true);
 
-  const printRef = useRef();
+  const [downloading, setDownloading] = useState(false);
+
+  const printRef = useRef(null);
 
   // =========================================================
-  // LOAD ONLY IDENTIFIERS FROM LOCAL STORAGE
+  // LOAD STUDENT IDENTIFIERS FROM LOCAL STORAGE
   // =========================================================
+
   useEffect(() => {
     const loadData = async () => {
       try {
-        const stored = localStorage.getItem("marksheetStudent");
+        const stored = localStorage.getItem(
+          "marksheetStudent"
+        );
 
         if (!stored) {
           console.error("marksheetStudent not found");
+
           setLoading(false);
+
           return;
         }
 
@@ -46,20 +124,28 @@ export default function PrintMarksheetSemester() {
 
         const semesterNumber = Number(
           parsed.selectedSemester ??
-          parsed.semesterNumber ??
-          1
+            parsed.semesterNumber ??
+            1
         );
 
         if (!studentId) {
           console.error("Student ID missing");
+
           setLoading(false);
+
           return;
         }
 
-        await loadAllData(studentId, semesterNumber);
-
+        await loadAllData(
+          studentId,
+          semesterNumber
+        );
       } catch (error) {
-        console.error("LOAD MARKSHEET ERROR:", error);
+        console.error(
+          "LOAD MARKSHEET ERROR:",
+          error
+        );
+
         setLoading(false);
       }
     };
@@ -68,12 +154,16 @@ export default function PrintMarksheetSemester() {
   }, []);
 
   // =========================================================
-  // FETCH EVERYTHING FROM APPWRITE
+  // FETCH ALL MARKSHEET DATA
   // =========================================================
-  const loadAllData = async (studentId, semesterNumber) => {
+
+  const loadAllData = async (
+    studentId,
+    semesterNumber
+  ) => {
     try {
       // =====================================================
-      // 1. STUDENT ADMISSION
+      // 1. GET STUDENT ADMISSION
       // =====================================================
 
       const admission = await databases.getDocument(
@@ -83,7 +173,7 @@ export default function PrintMarksheetSemester() {
       );
 
       // =====================================================
-      // 2. CERTIFICATE
+      // 2. GET CERTIFICATE DETAILS
       // =====================================================
 
       const certificateRes =
@@ -91,11 +181,8 @@ export default function PrintMarksheetSemester() {
           DATABASE_ID,
           CERTIFICATE_COLLECTION,
           [
-            Query.equal(
-              "studentId",
-              studentId
-            ),
-            Query.limit(1)
+            Query.equal("studentId", studentId),
+            Query.limit(1),
           ]
         );
 
@@ -104,25 +191,8 @@ export default function PrintMarksheetSemester() {
           ? certificateRes.documents[0]
           : null;
 
-      setCertificateData(certificate);
-
       // =====================================================
-      // 3. COURSE
-      // =====================================================
-
-    // =====================================================
-// 3. COURSE
-// =====================================================
-// Course information is already available from
-// admission/certificate, so no separate course
-// collection is required here.
-
-const course = null;
-
-setCourseData(null);
-
-      // =====================================================
-      // 4. SEMESTER RESULT
+      // 3. GET APPROVED SEMESTER RESULT
       // =====================================================
 
       const resultRes =
@@ -130,84 +200,120 @@ setCourseData(null);
           DATABASE_ID,
           RESULT_COLLECTION,
           [
-            Query.equal(
-              "studentId",
-              studentId
-            ),
+            Query.equal("studentId", studentId),
 
             Query.equal(
               "semesterNumber",
               Number(semesterNumber)
             ),
 
-            Query.equal(
-              "resultStatus",
-              "Approved"
-            ),
+            Query.equal("resultStatus", "Approved"),
 
-            Query.limit(1)
+            Query.limit(1),
           ]
         );
 
       if (resultRes.documents.length === 0) {
-
         console.error(
           "No approved result found for semester:",
           semesterNumber
         );
 
         setLoading(false);
+
         return;
       }
 
       const result = resultRes.documents[0];
 
-      setResultData(result);
+      // =====================================================
+      // 4. GET FRANCHISE DETAILS
+      // =====================================================
+
+      let franchise = null;
+
+      try {
+        const franchiseEmail =
+          certificate?.franchiseEmail ||
+          admission?.franchiseEmail ||
+          "";
+
+        if (franchiseEmail) {
+          const franchiseRes =
+            await databases.listDocuments(
+              DATABASE_ID,
+              FRANCHISE_COLLECTION,
+              [
+                Query.equal(
+                  "email",
+                  franchiseEmail.trim()
+                ),
+
+                Query.limit(1),
+              ]
+            );
+
+          if (franchiseRes.documents.length > 0) {
+            franchise = franchiseRes.documents[0];
+          }
+        }
+      } catch (error) {
+        console.error(
+          "FRANCHISE LOOKUP ERROR:",
+          error
+        );
+      }
 
       // =====================================================
-// GET FRANCHISE DETAILS - SAME AS MULTIPLE MARKSHEET
-// =====================================================
+      // 5. GET FRANCHISE SIGNATURE
+      // =====================================================
 
-let franchise = null;
+      const signatureSources = [
+        franchise?.signature,
 
-try {
-  const franchiseEmail =
-    certificate?.franchiseEmail ||
-    admission?.franchiseEmail;
+        franchise?.franchiseSignature,
 
-  if (franchiseEmail) {
-    const franchiseRes = await databases.listDocuments(
-      DATABASE_ID,
-      "franchise_approved",
-      [
-        Query.equal("email", franchiseEmail),
-        Query.limit(1)
+        certificate?.franchiseSignature,
+
+        admission?.franchiseSignature,
       ]
-    );
+        .map((value) =>
+          typeof value === "string"
+            ? value.trim()
+            : ""
+        )
+        .filter(Boolean);
 
-    if (franchiseRes.documents.length > 0) {
-      franchise = franchiseRes.documents[0];
-    }
-  }
-} catch (err) {
-  console.log("FRANCHISE LOOKUP ERROR:", err);
-}
+      let franchiseSignature = "";
 
+      // Try each available franchise signature
+      for (const source of new Set(signatureSources)) {
+        franchiseSignature =
+          await loadSignature(source);
+
+        if (franchiseSignature) {
+          break;
+        }
+      }
+
+      if (!franchiseSignature) {
+        console.warn(
+          "Franchise signature could not be loaded."
+        );
+      }
 
       // =====================================================
-      // 5. SUBJECT MARKS
+      // 6. PARSE SUBJECT MARKS
       // =====================================================
 
       let subjects = [];
 
       if (typeof result.marksArray === "string") {
-
         try {
           subjects = JSON.parse(
             result.marksArray || "[]"
           );
         } catch (error) {
-
           console.error(
             "marksArray JSON ERROR:",
             error
@@ -215,95 +321,70 @@ try {
 
           subjects = [];
         }
-
       } else if (Array.isArray(result.marksArray)) {
-
         subjects = result.marksArray;
-
       }
 
-      const finalMarks =
-        subjects.map((s) => ({
-          subject: s.subject || "",
+      if (!Array.isArray(subjects)) {
+        subjects = [];
+      }
 
-          objective:
-            Number(s.objective || 0),
+      const finalMarks = subjects.map((s) => ({
+        subject: s.subject || "",
 
-          practical:
-            Number(s.practical || 0),
+        objective: Number(s.objective || 0),
 
-          total:
-            Number(
-              s.total ??
-              (
-                Number(s.objective || 0) +
-                Number(s.practical || 0)
-              )
-            ),
+        practical: Number(s.practical || 0),
 
-          semester:
-            Number(
-              result.semesterNumber
-            )
-        }));
+        total: Number(
+          s.total ??
+            (Number(s.objective || 0) +
+              Number(s.practical || 0))
+        ),
+
+        semester: Number(result.semesterNumber),
+      }));
 
       setMarksArray(finalMarks);
 
       // =====================================================
-      // 6. BUILD FINAL STUDENT DATA
+      // 7. BUILD FINAL STUDENT DATA
       // =====================================================
 
       const finalStudent = {
-
-        // -----------------------------
         // Admission details
-        // -----------------------------
 
-        studentId:
-          admission.$id,
+        studentId: admission.$id,
 
-        studentName:
-          admission.studentName || "",
+        studentName: admission.studentName || "",
 
-        fatherName:
-          admission.fatherName || "",
+        fatherName: admission.fatherName || "",
 
-        surname:
-          admission.surname || "",
+        surname: admission.surname || "",
 
-        motherName:
-          admission.motherName || "",
+        motherName: admission.motherName || "",
 
-        dob:
-          admission.dob || "",
+        dob: admission.dob || "",
 
         course:
           admission.course ||
           admission.courseName ||
           "",
 
-        courseCode:
-          admission.courseCode || "",
+        courseCode: admission.courseCode || "",
 
         instituteName:
           admission.instituteName || "",
 
-        // -----------------------------
-        // Semester
-        // -----------------------------
+        // Semester details
 
-        semesterNumber:
-          Number(semesterNumber),
+        semesterNumber: Number(semesterNumber),
 
-        // -----------------------------
-        // Result
-        // -----------------------------
+        // Result details
 
-        percentage:
-          Number(result.percentage || 0),
+        percentage: Number(result.percentage || 0),
 
-        grade:
-          result.grade || "",
+        grade: result.grade || "",
 
         marksheetNo:
           result.marksheetNo ||
@@ -311,156 +392,165 @@ try {
           certificate?.certificateNo ||
           "",
 
-        // -----------------------------
-        // Certificate details
-        // -----------------------------
-
         certificateNo:
           certificate?.certificateNo || "",
 
-      coursePeriod:
-  certificate?.coursePeriod ||
-  certificate?.duration ||
-  admission.coursePeriod ||
-  admission.duration ||
-  "",
+        coursePeriod:
+          certificate?.coursePeriod ||
+          certificate?.duration ||
+          admission.coursePeriod ||
+          admission.duration ||
+          "",
 
+        // Institute logo
 
         logo:
           certificate?.logo ||
           admission.logo ||
           "",
-franchiseSignature:
-  franchise?.signature ||
-  franchise?.franchiseSignature ||
-  certificate?.franchiseSignature ||
-  admission?.franchiseSignature ||
-  admission?.signature ||
-  "",
 
-     ownerName:
-  certificate?.ownerName ||
-  franchise?.ownerName ||
-  franchise?.owner ||
-  franchise?.name ||
-  admission?.ownerName ||
-  admission?.franchiseOwnerName ||
-  "",
+        // Franchise signature
+
+        franchiseSignature,
+
+        signatureSource: signatureSources[0] || "",
+
+        // Franchise owner name
+
+        ownerName:
+          certificate?.ownerName ||
+          franchise?.ownerName ||
+          franchise?.owner ||
+          franchise?.name ||
+          admission?.ownerName ||
+          admission?.franchiseOwnerName ||
+          "",
+
         city:
           certificate?.city ||
           admission.city ||
-          ""
+          "",
       };
 
       setStudent(finalStudent);
-
-      setLoading(false);
-
     } catch (error) {
-
       console.error(
         "FETCH MARKSHEET DATA ERROR:",
         error
       );
-
+    } finally {
       setLoading(false);
     }
   };
 
   // =========================================================
-  // QR CODE
+  // GENERATE QR CODE
   // =========================================================
 
   useEffect(() => {
-
     const generateQR = async () => {
-
       if (!student?.studentId) return;
 
       const verifyUrl =
         `https://www.bnmiindia.org/beauty-verification/${student.studentId}?semester=${student.semesterNumber}`;
 
       try {
-
-        const qr =
-          await QRCode.toDataURL(
-            verifyUrl,
-            {
-              width: 300,
-              margin: 1
-            }
-          );
+        const qr = await QRCode.toDataURL(
+          verifyUrl,
+          {
+            width: 300,
+            margin: 1,
+          }
+        );
 
         setQrCode(qr);
-
       } catch (error) {
-
-        console.error(
-          "QR ERROR:",
-          error
-        );
+        console.error("QR ERROR:", error);
       }
     };
 
     generateQR();
-
   }, [
     student?.studentId,
-    student?.semesterNumber
+    student?.semesterNumber,
   ]);
 
   // =========================================================
-  // DOWNLOAD
+  // DOWNLOAD MARKSHEET
   // =========================================================
 
   const handleDownload = async () => {
+    if (downloading) return;
 
     try {
-
-      const node =
-        printRef.current;
+      const node = printRef.current;
 
       if (!node) return;
 
-      const images =
-        node.querySelectorAll("img");
+      setDownloading(true);
 
-      await Promise.all(
+      // Check franchise signature
 
-        Array.from(images).map(
-          (img) => {
+      const signature =
+        node.querySelector("#sign-img");
 
-            if (img.complete) {
-              return Promise.resolve();
-            }
-
-            return new Promise(
-              (resolve) => {
-
-                img.onload = resolve;
-                img.onerror = resolve;
-
-              }
-            );
-          }
-        )
-      );
-
-      const dataUrl =
-        await htmlToImage.toPng(
-          node,
-          {
-            cacheBust: true,
-            pixelRatio: 4,
-            backgroundColor: "#ffffff",
-
-            imagePlaceholder:
-              "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WvJr3QAAAAASUVORK5CYII="
-          }
+      if (
+        !student.franchiseSignature ||
+        !signature
+      ) {
+        alert(
+          "Franchise signature unavailable. Please check the franchise profile and reload."
         );
 
-      const link =
-        document.createElement("a");
+        return;
+      }
+
+      // Wait until signature is completely decoded
+
+      await signature.decode();
+
+      // Wait for all other images
+
+      const images = node.querySelectorAll("img");
+
+      await Promise.all(
+        Array.from(images).map((img) => {
+          if (img.complete) {
+            return Promise.resolve();
+          }
+
+          return new Promise((resolve) => {
+            img.onload = resolve;
+            img.onerror = resolve;
+          });
+        })
+      );
+
+      // Wait for fonts
+
+      if (document.fonts) {
+        await document.fonts.ready;
+      }
+
+      // Generate high quality PNG
+
+      const dataUrl = await htmlToImage.toPng(
+        node,
+        {
+          cacheBust: true,
+
+          pixelRatio: 4,
+
+          backgroundColor: "#ffffff",
+
+          imagePlaceholder:
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WvJr3QAAAAASUVORK5CYII=",
+        }
+      );
+
+      // Download image
+
+      const link = document.createElement("a");
 
       link.download =
         `${student.studentName}_Semester_${student.semesterNumber}_Marksheet.png`;
@@ -468,22 +558,22 @@ franchiseSignature:
       link.href = dataUrl;
 
       link.click();
-
     } catch (error) {
+      console.error("DOWNLOAD ERROR:", error);
 
-      console.error(
-        "DOWNLOAD ERROR:",
-        error
+      alert(
+        "Could not download the marksheet. Reload the page and try again."
       );
+    } finally {
+      setDownloading(false);
     }
   };
 
   // =========================================================
-  // LOADING
+  // LOADING SCREEN
   // =========================================================
 
   if (loading) {
-
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
         <div className="text-black text-lg font-semibold">
@@ -493,8 +583,11 @@ franchiseSignature:
     );
   }
 
-  if (!student) {
+  // =========================================================
+  // ERROR SCREEN
+  // =========================================================
 
+  if (!student) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
         <div className="text-red-600 font-semibold">
@@ -508,160 +601,165 @@ franchiseSignature:
   // CALCULATIONS
   // =========================================================
 
-  const total =
-    marksArray.reduce(
-      (sum, m) =>
-        sum + Number(m.total || 0),
-      0
-    );
+  const total = marksArray.reduce(
+    (sum, m) => sum + Number(m.total || 0),
+    0
+  );
 
-  const percentage =
-    Number(student.percentage || 0);
+  const percentage = Number(
+    student.percentage || 0
+  );
 
-  const objectiveTotal =
-    marksArray.reduce(
-      (sum, m) =>
-        sum + Number(m.objective || 0),
-      0
-    );
+  const objectiveTotal = marksArray.reduce(
+    (sum, m) =>
+      sum + Number(m.objective || 0),
+    0
+  );
 
-  const practicalTotal =
-    marksArray.reduce(
-      (sum, m) =>
-        sum + Number(m.practical || 0),
-      0
-    );
+  const practicalTotal = marksArray.reduce(
+    (sum, m) =>
+      sum + Number(m.practical || 0),
+    0
+  );
 
-  const objectiveOutOf =
-    marksArray.length * 50;
+  const objectiveOutOf = marksArray.length * 50;
 
-  const practicalOutOf =
-    marksArray.length * 50;
+  const practicalOutOf = marksArray.length * 50;
 
-  const totalOutOf =
-    marksArray.length * 100;
+  const totalOutOf = marksArray.length * 100;
 
   // =========================================================
-  // DISPLAY
+  // DISPLAY MARKSHEET
   // =========================================================
 
   return (
-
     <div className="p-10 bg-white">
+
+      {/* DOWNLOAD BUTTON */}
 
       <button
         onClick={handleDownload}
-        className="bg-green-600 text-white px-6 py-2 mb-6"
+        disabled={
+          downloading ||
+          !student.franchiseSignature
+        }
+        className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 mb-6 rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-all"
       >
-        Download Image
+        {downloading
+          ? "Downloading..."
+          : "Download Image"}
       </button>
+
+      {/* SIGNATURE ERROR MESSAGE */}
+
+      {!student.franchiseSignature && (
+        <p
+          role="alert"
+          className="mb-4 text-red-600 font-medium"
+        >
+          {student.signatureSource
+            ? "Could not load the franchise signature for download. Please reload the page."
+            : "No franchise signature found. Please check the franchise profile."}
+        </p>
+      )}
+
+      {/* MARKSHEET CONTAINER */}
 
       <div
         ref={printRef}
+        className="text-black"
         style={{
           width: "900px",
           minHeight: "1200px",
           position: "relative",
           background: "#fff",
-          overflow: "hidden"
+          overflow: "hidden",
         }}
       >
 
         {/* =================================================
-            TEMPLATE
+            MARKSHEET TEMPLATE
         ================================================= */}
 
         <img
           src="/multiplemarksheet.png"
+          alt="Marksheet Template"
           className="absolute w-full h-full"
         />
 
         {/* =================================================
-            LOGO
+            INSTITUTE LOGO
         ================================================= */}
 
         {student.logo && (
-
           <div
             className="absolute top-[10px] left-[410px] w-[135px] h-[135px] overflow-hidden bg-white rounded-full border-4 border-white flex items-center justify-center shadow-md"
           >
-
             <img
               src={student.logo}
+              alt="Institute Logo"
               className="w-full h-full object-cover rounded-full"
             />
-
           </div>
-
         )}
 
         {/* =================================================
-            STUDENT DETAILS
+            STUDENT NAME
         ================================================= */}
 
         <div className="absolute top-[310px] left-[330px]">
           {student.studentName}
         </div>
 
+        {/* FATHER NAME */}
+
         <div className="absolute top-[330px] left-[330px]">
           {student.fatherName}
         </div>
+
+        {/* SURNAME */}
 
         <div className="absolute top-[352px] left-[330px]">
           {student.surname}
         </div>
 
+        {/* MOTHER NAME */}
+
         <div className="absolute top-[374px] left-[330px]">
           {student.motherName}
         </div>
+
+        {/* COURSE NAME */}
 
         <div className="absolute top-[395px] left-[330px] font-bold">
           {student.course}
         </div>
 
+        {/* INSTITUTE NAME */}
+
         <div className="absolute top-[417px] left-[330px] font-bold">
           {student.instituteName}
         </div>
 
-        {/* =================================================
-            RIGHT SIDE
-        ================================================= */}
+        {/* MARKSHEET NUMBER */}
 
         <div className="absolute top-[334px] left-[680px]">
           {student.marksheetNo ||
             student.certificateNo}
         </div>
 
-        <div className="absolute top-[355px] left-[680px]">
+        {/* DATE OF BIRTH */}
 
+        <div className="absolute top-[355px] left-[680px]">
           {student.dob
             ? new Date(student.dob)
                 .toLocaleDateString("en-GB")
                 .replace(/\//g, "-")
             : ""}
-
-        </div>
-
-        {/* COURSE PERIOD FROM DATABASE */}
-
-        <div className="absolute top-[378px] left-[680px] text-[13px]">
-
-          {student.coursePeriod || "N/A"}
-
         </div>
 
         {/* =================================================
-            SEMESTER
-        ================================================= */}
-
-        {/* <div className="absolute top-[400px] left-[680px] text-[13px]">
-
-          Semester {student.semesterNumber}
-
-        </div> */}
-
-        {/* =================================================
-            SUBJECT TABLE
+            SUBJECT MARKS TABLE
         ================================================= */}
 
         <div
@@ -672,119 +770,109 @@ franchiseSignature:
             width: "650px",
             display: "flex",
             flexDirection: "column",
-            gap: "7px"
+            gap: "7px",
           }}
         >
+          {marksArray.map((m, index) => (
+            <div
+              key={index}
+              style={{
+                display: "grid",
 
-          {marksArray.map(
-            (m, index) => (
+                gridTemplateColumns:
+                  "280px 60px 60px 60px 60px 70px 70px",
+
+                alignItems: "start",
+
+                minHeight: "20px",
+              }}
+            >
+
+              {/* SUBJECT NAME */}
 
               <div
-                key={index}
                 style={{
-                  display: "grid",
-
-                  gridTemplateColumns:
-                    "280px 60px 60px 60px 60px 70px 70px",
-
-                  alignItems: "start",
-
-                  minHeight: "20px"
+                  fontSize: "14px",
+                  lineHeight: "15px",
+                  wordBreak: "break-word",
+                  whiteSpace: "normal",
+                  paddingRight: "10px",
                 }}
               >
-
-                {/* SUBJECT */}
-
-                <div
-                  style={{
-                    fontSize: "14px",
-                    lineHeight: "15px",
-                    wordBreak: "break-word",
-                    whiteSpace: "normal",
-                    paddingRight: "10px"
-                  }}
-                >
-
-                  {index + 1}) {m.subject}
-
-                </div>
-
-                {/* OBJECTIVE OUT OF */}
-
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontWeight: "bold"
-                  }}
-                >
-                  50
-                </div>
-
-                {/* OBJECTIVE SCORE */}
-
-                <div
-                  style={{
-                    textAlign: "center"
-                  }}
-                >
-                  {m.objective}
-                </div>
-
-                {/* PRACTICAL OUT OF */}
-
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontWeight: "bold"
-                  }}
-                >
-                  50
-                </div>
-
-                {/* PRACTICAL SCORE */}
-
-                <div
-                  style={{
-                    textAlign: "center"
-                  }}
-                >
-                  {m.practical}
-                </div>
-
-                {/* TOTAL OUT OF */}
-
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontWeight: "bold"
-                  }}
-                >
-                  100
-                </div>
-
-                {/* TOTAL SCORE */}
-
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontWeight: "bold"
-                  }}
-                >
-                  {
-                    Number(m.objective) +
-                    Number(m.practical)
-                  }
-                </div>
-
+                {index + 1}) {m.subject}
               </div>
 
-            )
-          )}
+              {/* OBJECTIVE OUT OF */}
 
+              <div
+                style={{
+                  textAlign: "center",
+                  fontWeight: "bold",
+                }}
+              >
+                50
+              </div>
+
+              {/* OBJECTIVE SCORE */}
+
+              <div
+                style={{
+                  textAlign: "center",
+                }}
+              >
+                {m.objective}
+              </div>
+
+              {/* PRACTICAL OUT OF */}
+
+              <div
+                style={{
+                  textAlign: "center",
+                  fontWeight: "bold",
+                }}
+              >
+                50
+              </div>
+
+              {/* PRACTICAL SCORE */}
+
+              <div
+                style={{
+                  textAlign: "center",
+                }}
+              >
+                {m.practical}
+              </div>
+
+              {/* TOTAL OUT OF */}
+
+              <div
+                style={{
+                  textAlign: "center",
+                  fontWeight: "bold",
+                }}
+              >
+                100
+              </div>
+
+              {/* TOTAL SCORE */}
+
+              <div
+                style={{
+                  textAlign: "center",
+                  fontWeight: "bold",
+                }}
+              >
+                {Number(m.objective) +
+                  Number(m.practical)}
+              </div>
+
+            </div>
+          ))}
         </div>
 
         {/* =================================================
-            TOTAL
+            TOTAL MARKS ROW
         ================================================= */}
 
         <div
@@ -793,14 +881,16 @@ franchiseSignature:
             top: 867,
             left: 150,
             width: "650px",
+
             display: "grid",
+
             gridTemplateColumns:
               "280px 60px 60px 60px 60px 70px 70px",
+
             fontWeight: "bold",
-            fontSize: "18px"
+            fontSize: "18px",
           }}
         >
-
           <div></div>
 
           <div style={{ textAlign: "center" }}>
@@ -826,7 +916,6 @@ franchiseSignature:
           <div style={{ textAlign: "center" }}>
             {total}
           </div>
-
         </div>
 
         {/* =================================================
@@ -834,9 +923,7 @@ franchiseSignature:
         ================================================= */}
 
         <div className="absolute bottom-[260px] left-[350px] font-bold">
-
           Percentage: {percentage}%
-
         </div>
 
         {/* =================================================
@@ -844,47 +931,43 @@ franchiseSignature:
         ================================================= */}
 
         <div className="absolute bottom-[260px] left-[250px] font-bold">
-
           Grade: {student.grade}
-
         </div>
 
         {/* =================================================
-            TOTAL
+            GRAND TOTAL
         ================================================= */}
 
         <div className="absolute bottom-[260px] left-[600px] font-bold">
-
           Total: {total}/{totalOutOf}
-
         </div>
 
         {/* =================================================
-            SIGNATURE
+            FRANCHISE SIGNATURE - FIXED
         ================================================= */}
 
-   {/* =================================================
-    FRANCHISE SIGNATURE
-================================================= */}
-
-{student?.franchiseSignature && (
-  <img
-    id="sign-img"
-    src={student.franchiseSignature + "&mode=admin"}
-    crossOrigin="anonymous"
-    loading="eager"
-    decoding="sync"
-    className="absolute bottom-[95px] left-[100px] w-[100px]"
-    alt="Franchise Signature"
-  />
-)}
+        {student.signatureSource && (
+          <img
+            id="sign-img"
+            src={
+              student.franchiseSignature ||
+              student.signatureSource
+            }
+            alt="Franchise Signature"
+            loading="eager"
+            decoding="sync"
+            className="absolute bottom-[95px] left-[100px] w-[100px] h-[65px] object-contain object-left-bottom"
+            style={{
+              zIndex: 10,
+            }}
+          />
+        )}
 
         {/* =================================================
-            OWNER NAME
+            FRANCHISE OWNER NAME
         ================================================= */}
 
         {student.ownerName && (
-
           <div className="absolute bottom-[60px] left-[100px] text-sm">
 
             <div className="font-semibold">
@@ -896,20 +979,18 @@ franchiseSignature:
             </div>
 
           </div>
-
         )}
 
         {/* =================================================
-            QR
+            QR CODE
         ================================================= */}
 
         {qrCode && (
-
           <img
             src={qrCode}
+            alt="Verification QR Code"
             className="absolute top-[240px] right-[80px] w-[90px] bg-white p-1"
           />
-
         )}
 
       </div>
