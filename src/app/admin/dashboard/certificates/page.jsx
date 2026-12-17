@@ -6,6 +6,12 @@
   import { databases } from "@/lib/appwrite";
   import { Query } from "appwrite";
 
+  import {
+    design,
+    approvalFields,
+    historyOf
+  } from "@/lib/bnmi-designs/designs.mjs";
+
 
   const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
   const CERT_COLLECTION = "certificates";
@@ -376,7 +382,7 @@
 
         } else if (studentData.courseType === "semester") {
           window.open(
-            `/login/institute/certificate/semester-marksheet/${cert.$id}`,
+            `/login/institute/certificate/semester-marksheet/${cert.$id}?semester=${Number(semester)}`,
             "_blank"
           );
 
@@ -847,9 +853,25 @@ const approveSemesterResult = async (
 
 
 
-    const approveCertificate = async (id, cert) => {
-
+    const approveCertificate = async (id, listed) => {
       try {
+        const cert = await databases.getDocument(
+          DATABASE_ID,
+          CERT_COLLECTION,
+          id
+        );
+
+        if (
+          cert.status !== "pending" ||
+          cert.semesterNumber !== listed.semesterNumber ||
+          cert.$updatedAt !== listed.$updatedAt
+        ) {
+          await loadCertificates();
+
+          throw new Error(
+            "Application changed. Review the refreshed list."
+          );
+        }
 
         // ✅ FETCH STUDENT
         const studentData = await databases.getDocument(
@@ -861,9 +883,39 @@ const approveSemesterResult = async (
         // ======================================
         // ✅ NEW SEMESTER APPROVAL FLOW
         // ======================================
-      if (studentData.courseType === "semester") {
+      const matches = await databases.listDocuments(
+          DATABASE_ID,
+          "franchise_approved",
+          [
+            Query.equal(
+              "email",
+              studentData.franchiseEmail
+            ),
+            Query.limit(2)
+          ]
+        );
 
-      // 1. Approve current semester result
+        if (matches.documents.length !== 1) {
+          throw new Error(
+            "Approval stopped. Check the franchise email and duplicate franchise records."
+          );
+        }
+
+        const franchiseData =
+          matches.documents[0];
+
+        const preference = design(
+          franchiseData.certificateDesign
+        );
+
+        if (
+          studentData.courseType === "semester"
+        ) {
+          const franchise = franchiseData;
+
+          historyOf(cert);
+
+          // 1. Approve current semester result
       await approveSemesterResult(
           cert.studentId,
           cert.semesterNumber
@@ -874,20 +926,7 @@ const approveSemesterResult = async (
           cert.studentId
       );
 
-      // 3. Load franchise
-      const franchiseRes = await databases.listDocuments(
-          DATABASE_ID,
-          "franchise_approved",
-          [
-              Query.equal(
-                  "email",
-                  studentData.franchiseEmail
-              )
-          ]
-      );
-
-      const franchise =
-          franchiseRes.documents[0] || {};
+      
           
 
       // 4. Certificate Number
@@ -1080,7 +1119,12 @@ if (semesterResultRes.documents.length > 0) {
   {
     status: "approved",
 
-    // ===========================
+    ...approvalFields(
+      cert,
+      preference,
+      avg
+    ),
+
     // Certificate Details
     // ===========================
     certificateNo,
@@ -1168,23 +1212,13 @@ coursePeriod: finalDuration || "",
       // 8. Promote student
       await promoteSemesterStudent(studentData);
 
-      alert("Semester Approved Successfully");
+  alert("Semester Approved Successfully");
 
-      localStorage.removeItem(CACHE_KEY);
+loadCertificates();
 
-      loadCertificates();
-
-      return;
+return;
   }
-        // ✅ FETCH FRANCHISE
-        const franchiseRes = await databases.listDocuments(
-          DATABASE_ID,
-          "franchise_approved",
-          [Query.equal("email", studentData.franchiseEmail)]
-        );
-
-        const franchiseData =
-          franchiseRes.documents[0];
+        
 
         // ✅ CERTIFICATE NO
         const certificateNo =
@@ -1345,6 +1379,11 @@ else if (marks >= 40) finalGrade = "C";
           {
             status: "approved",
 
+            ...approvalFields(
+              cert,
+              preference
+            ),
+
             certificateNo,
             issueDate,
             verifyUrl,
@@ -1435,13 +1474,9 @@ else if (marks >= 40) finalGrade = "C";
               studentData.showMotherInCertificate,
           }
         );
+alert("Certificate Approved");
 
-        alert("Certificate Approved");
-
-
-        localStorage.removeItem(CACHE_KEY);
-
-        loadCertificates();
+loadCertificates();
 
       } catch (err) {
 
@@ -1455,15 +1490,27 @@ else if (marks >= 40) finalGrade = "C";
       }
     };
 
-    const rejectCertificate = async (id) => {
-      await databases.updateDocument(DATABASE_ID, CERT_COLLECTION, id, {
-        status: "rejected"
-      });
+const rejectCertificate = async (id) => {
+  try {
+    await databases.updateDocument(
+      DATABASE_ID,
+      CERT_COLLECTION,
+      id,
+      {
+        status: "rejected",
+      }
+    );
 
-      localStorage.removeItem(CACHE_KEY);
+    loadCertificates();
 
-      loadCertificates();
-    };
+  } catch (err) {
+    console.error("REJECT ERROR:", err);
+
+    alert(
+      err?.message || "Failed to reject certificate"
+    );
+  }
+};
 
     const getPhoto = (photoId) => {
       return `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${photoId}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`;

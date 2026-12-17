@@ -11,6 +11,86 @@ const ORDER_COLLECTION = "certificate_orders";
 const RESULT_COLLECTION = "exam_results";
 const CERTIFICATE_COLLECTION = "certificates";
 
+async function openOrderDocuments(
+  student,
+  action
+) {
+  try {
+    const res = await databases.listDocuments(
+      DATABASE_ID,
+      CERTIFICATE_COLLECTION,
+      [
+        Query.equal(
+          "studentId",
+          student.studentId
+        ),
+        Query.limit(1)
+      ]
+    );
+
+    const cert = res.documents[0];
+
+    if (!cert) {
+      throw new Error(
+        "Certificate not found."
+      );
+    }
+
+    const type =
+      cert.courseType ||
+      student.courseType ||
+      "single";
+
+    const prefix = [
+      "multiple",
+      "beauty",
+      "semester"
+    ].includes(type)
+      ? type + "-"
+      : "";
+
+    const url =
+      "/login/institute/certificate/";
+
+    const suffix =
+      "/" +
+      cert.$id +
+      (
+        type === "semester" &&
+        student.semesterNumber
+          ? "?semester=" +
+            Number(student.semesterNumber)
+          : ""
+      );
+
+    if (action !== "Marksheet") {
+      window.open(
+        url +
+        (
+          prefix
+            ? prefix + "certificate"
+            : "print"
+        ) +
+        suffix,
+        "_blank"
+      );
+    }
+
+    if (action !== "Certificate") {
+      window.open(
+        url +
+        prefix +
+        "marksheet" +
+        suffix,
+        "_blank"
+      );
+    }
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 export default function OrderDetailsPage() {
 
   const { id } = useParams();
@@ -327,140 +407,19 @@ order?.createdAt
                 <td className="p-4">
 
   <div className="flex gap-2">
-<button
-  onClick={async () => {
-
-    const res = await databases.listDocuments(
-      DATABASE_ID,
-      CERTIFICATE_COLLECTION,
-      [
-        Query.equal("studentId", student.studentId)
-      ]
-    );
-
-    if (res.documents.length === 0) {
-      alert("Certificate not found");
-      return;
-    }
-
-    const certificateId = res.documents[0].$id;
-
-    let marksheetUrl = "";
-
-    switch (student.courseType) {
-
-      case "single":
-        marksheetUrl = `/login/institute/certificate/marksheet/${certificateId}`;
-        break;
-
-      case "multiple":
-        marksheetUrl = `/login/institute/certificate/multiple-marksheet/${certificateId}`;
-        break;
-
-      case "beauty":
-        marksheetUrl = `/login/institute/certificate/beauty-marksheet/${certificateId}`;
-        break;
-
-      case "semester":
-        marksheetUrl = `/login/institute/certificate/semester-marksheet/${certificateId}`;
-        break;
-
-      default:
-        alert("Unknown Course Type");
-        return;
-    }
-
-    window.open(marksheetUrl,"_blank");
-
-  }}
-  className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg text-sm"
->
-  Marksheet
-</button>
-  <button
-    onClick={async () => {
-      const res = await databases.listDocuments(
-        DATABASE_ID,
-        CERTIFICATE_COLLECTION,
-        [
-          Query.equal("studentId", student.studentId)
-        ]
-      );
-
-      if (res.documents.length === 0) {
-        alert("Certificate not found");
-        return;
-      }
-
-      window.open(
-        `/login/institute/certificate/print/${res.documents[0].$id}`,
-        "_blank"
-      );
-    }}
-    className="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-lg text-sm"
-  >
-    Certificate
-  </button>
-
-  <button
-    onClick={async () => {
-      const res = await databases.listDocuments(
-        DATABASE_ID,
-        CERTIFICATE_COLLECTION,
-        [
-          Query.equal("studentId", student.studentId)
-        ]
-      );
-
-      if (res.documents.length === 0) {
-        alert("Certificate not found");
-        return;
-      }
-
-
-      
-      const certificateId = res.documents[0].$id;
-
-      window.open(
-        `/login/institute/certificate/print/${certificateId}`,
-        "_blank"
-      );
-
-   setTimeout(() => {
-
-  let marksheetUrl = "";
-
-  switch (student.courseType) {
-
-    case "single":
-marksheetUrl =
-`/login/institute/certificate/marksheet/${certificateId}`;
-
-    case "multiple":
-      marksheetUrl = `/login/institute/certificate/multiple-marksheet/${certificateId}`;
-      break;
-
-    case "beauty":
-      marksheetUrl = `/login/institute/certificate/beauty-marksheet/${certificateId}`;
-      break;
-
-    case "semester":
-      marksheetUrl = `/login/institute/certificate/semester-marksheet/${certificateId}`;
-      break;
-
-    default:
-      alert("Unknown Course Type");
-      return;
-  }
-
-  window.open(marksheetUrl, "_blank");
-
-}, 400);
-    }}
-    className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-sm font-semibold"
-  >
-    Print All
-  </button>
+{["Marksheet", "Certificate", "Print All"].map(
+    action => (
+      <button
+        key={action}
+        onClick={() =>
+          openOrderDocuments(student, action)
+        }
+        className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+      >
+        {action}
+      </button>
+    )
+  )}
 
 </div>
 

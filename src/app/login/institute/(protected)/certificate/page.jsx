@@ -117,6 +117,19 @@ setResults([
 
     try {
 
+      const batch = selected.map(
+        id => results.find(
+          r => r.$id === id
+        )?.studentId
+      );
+
+      if (new Set(batch).size !== batch.length) {
+        alert(
+          "Apply for one semester per student at a time."
+        );
+        return;
+      }
+
       for (const id of selected) {
 
         const student = results.find(r => r.$id === id);
@@ -138,6 +151,49 @@ await databases.listDocuments(
 );
 
 if (existingCert.documents.length > 0) {
+
+    const previous = existingCert.documents[0];
+
+    const sem = Number(student.semesterNumber);
+
+    if (previous.status === "pending") {
+      throw new Error(
+        "An application for " +
+        student.studentName +
+        " is already pending. Wait for approval before applying again."
+      );
+    }
+
+    if (
+      previous.status === "approved" &&
+      student.courseType !== "semester"
+    ) {
+      throw new Error(
+        "Already approved for " +
+        student.studentName
+      );
+    }
+
+    const approved = String(
+      previous.approvedSemesters || ""
+    )
+      .split(",")
+      .map(Number);
+
+    if (
+      student.courseType === "semester" &&
+      (
+        approved.includes(sem) ||
+        (
+          previous.status === "approved" &&
+          Number(previous.semesterNumber) === sem
+        )
+      )
+    ) {
+      throw new Error(
+        "This semester has already been approved."
+      );
+    }
 
     // ==========================================
     // EXISTING CERTIFICATE
@@ -170,7 +226,13 @@ if (existingCert.documents.length > 0) {
 
             // Keep previous approved semesters
             approvedSemesters:
-                existingCert.documents[0].approvedSemesters || "",
+      previous.approvedSemesters ||
+      (
+        previous.status === "approved" &&
+        previous.semesterNumber
+          ? String(previous.semesterNumber)
+          : ""
+      ),
 
             // Don't create a new certificate number
             certificateNo:

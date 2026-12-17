@@ -47,13 +47,26 @@ export default function FranchiseCertificateView() {
         DATABASE_ID,
         CERT_COLLECTION,
         [
-          Query.equal("status", "approved"),
+          Query.equal(
+            "status",
+            ["approved", "pending", "rejected"]
+          ),
+
           Query.equal("createdById", userId),
           Query.limit(500)
         ]
       );
 
-      setCertificates(res.documents);
+      setCertificates(
+        res.documents.filter(
+          c =>
+            c.status === "approved" ||
+            (
+              c.courseType === "semester" &&
+              c.approvedSemesters
+            )
+        )
+      );
 
     } catch (err) {
 
@@ -532,16 +545,27 @@ if (studentData.courseType === "beauty") {
                   {/* COURSE */}
                   <td className="border p-3 min-w-[200px] break-words">
                     {c.course}
+
+    {c.courseType === "semester" &&
+      c.approvedSemesters && (
+        <div className="text-xs text-slate-600">
+          Approved semesters {c.approvedSemesters}
+        </div>
+    )}
                   </td>
 
                   {/* MARKS */}
                   <td className="border p-3 whitespace-nowrap">
-                    {c.marks}
+                    {c.status === "approved"
+        ? c.marks
+        : c.overallPercentage}
                   </td>
 
                   {/* GRADE */}
                   <td className="border p-3 whitespace-nowrap">
-                    {c.grade}
+                    {c.status === "approved"
+        ? c.grade
+        : c.overallGrade}
                   </td>
 
                   {/* ACTION */}

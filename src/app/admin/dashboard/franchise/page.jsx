@@ -461,9 +461,28 @@ const rejectFranchise = async (req) => {
 
   /* ---------------- EDIT ---------------- */
 
-  const openEdit = (req) => {
-    setEditing(req.$id)
-    setEditData(req)
+  const openEdit = async (req) => {
+    try {
+      const current = await databases.getDocument(
+        DATABASE_ID,
+        "franchise_approved",
+        req.$id
+      );
+
+      setEditData({
+        ...current,
+        certificateDesign:
+          current.certificateDesign || "old"
+      });
+
+      setEditing(current.$id);
+
+    } catch (error) {
+      alert(
+        error.message ||
+        "Unable to load franchise."
+      );
+    }
   }
 
   const uploadFile = async (file) => {
@@ -502,6 +521,9 @@ const saveEdit = async () => {
   try {
 
     let updatedData = {
+      certificateDesign:
+        editData.certificateDesign || "old",
+
       name: editData.name,
       email: editData.email,
       password: editData.password,
@@ -1307,6 +1329,48 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
               Edit Franchise Details
             </h2>
 
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-slate-900">
+
+              <label
+                htmlFor="certificateDesign"
+                className="block text-sm font-semibold"
+              >
+                Certificate and Marksheet Design
+              </label>
+
+              <select
+                id="certificateDesign"
+                className="mt-2 w-full rounded-lg border border-indigo-200 bg-white p-3"
+
+                value={
+                  editData.certificateDesign || "old"
+                }
+
+                onChange={(e) =>
+                  setEditData({
+                    ...editData,
+                    certificateDesign: e.target.value
+                  })
+                }
+              >
+                <option value="old">
+                  Old Certificate and Marksheet
+                </option>
+
+                <option value="new">
+                  New Certificate and Marksheet
+                </option>
+              </select>
+
+              <p className="mt-2 text-sm text-slate-600">
+                Applies to future approvals, including
+                pending applications, across all four
+                course types. Previously approved
+                documents keep their design.
+              </p>
+
+            </div>
+
             {/* -------- BASIC DETAILS -------- */}
 
    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1580,7 +1644,7 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
 
               {/* Background Image */}
               <img
-                src="/ATC.png"
+                src="/ATC.jpeg"
                 alt="certificate"
                 className="w-full"
               />
@@ -1592,38 +1656,36 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
 
               {/* Institute Name (RED CENTER) */}
           
-<div className="absolute top-[460px] left-0 w-full flex justify-center px-20">
+<div className="absolute top-[500px] left-0 w-full flex justify-center px-20">
   <h1 className="text-red-600 text-2xl font-bold text-center break-words leading-tight max-w-[650px]">
     {selectedFranchise?.instituteName}
   </h1>
 </div>
 
               {/* ATC Code */}
-              <div className="absolute top-[590px] left-[304px] font-bold">
+              <div className="absolute top-[620px] left-[304px] font-bold">
                 ATC Code: {selectedFranchise?.atcCode}
               </div>
 
               {/* Owner Name */}
-              <div className="absolute top-[564px] w-full text-center font-semibold">
+              <div className="absolute top-[590px] w-full text-center font-semibold">
                 Applicant Name :  {selectedFranchise?.name}
               </div>
                   
               {/* Address */}
-              <div className="absolute top-[520px] w-full text-center text-sm px-20">
+              <div className="absolute top-[560px] w-full text-center text-sm px-20 font-semibold">
                 {selectedFranchise?.address}  {selectedFranchise?.city}, {selectedFranchise?.state} - {selectedFranchise?.pincode}
               </div>
 
-                <div className="absolute bottom-[90px] left-[220px] font-bold">
-                ATC Code: {selectedFranchise?.atcCode}
-              </div>
+               
 
               {/* Issue Date */}
-<div className="absolute bottom-[70px] left-[220px] font-semibold">
+<div className="absolute bottom-[90px] left-[330px] text-xs font-semibold">
   Issue Date: {formatDate(getIssueDate())}
 </div>
 
 {/* Expiry Date */}
-<div className="absolute bottom-[50px] left-[220px] font-semibold">
+<div className="absolute bottom-[70px] left-[330px] text-xs font-semibold">
 Expiry Date: {formatDate(getExpiryDate())}
 </div>
 
