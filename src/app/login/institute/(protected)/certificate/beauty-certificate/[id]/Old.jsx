@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState } from "react";
@@ -250,6 +254,7 @@ if (franchiseEmail) {
     cert.surname ||
     studentData?.surname ||
     "",
+enrollmentNumber: enrollmentNumber(cert.studentId),
 
   certificateNo:
     cert.certificateNo ||
@@ -891,16 +896,39 @@ const franchiseSign =
           />
         )}
 
-        {/* CERT NO + DATE */}
-        <div className="absolute bottom-[110px] left-[340px] font-semibold">
+      {/* CERTIFICATE DETAILS */}
 
-          <div>Certificate No : {certificateNo}</div>
+<div className="absolute bottom-[100px] left-[340px] font-semibold">
 
-          <div className="mt-1">
-            Date Of Issue : {student.issueDate || ""}
-          </div>
+  {/* ENROLLMENT NUMBER */}
 
-        </div>
+  {student.enrollmentNumber && (
+
+    <div className="text-[13px] whitespace-nowrap">
+
+      Enrollment No. {student.enrollmentNumber}
+
+    </div>
+
+  )}
+
+  {/* CERTIFICATE NUMBER */}
+
+  <div>
+
+    Certificate No : {certificateNo}
+
+  </div>
+
+  {/* ISSUE DATE */}
+
+  <div >
+
+    Date Of Issue : {student.issueDate || "N/A"}
+
+  </div>
+
+</div>
 
         {/* INSTITUTE */}
         <div

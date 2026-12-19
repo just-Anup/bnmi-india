@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useState } from "react";
 import { databases } from "@/lib/appwrite";
 import { Storage, Client, ID, Query } from "appwrite";
@@ -343,7 +347,15 @@ try {
 
       </div>
 
-      {/* FORM */}
+      {/* ENROLLMENT NUMBER */}
+
+<p className="mb-4 font-semibold">
+
+  Enrollment No. {enrollmentNumber(id)}
+
+</p>
+
+{/* FORM */}
 
       <div className="grid grid-cols-3 gap-6">
 

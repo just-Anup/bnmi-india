@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useState } from "react";
 import { databases, account } from "@/lib/appwrite";
 import { Query } from "appwrite";
@@ -154,9 +158,17 @@ setHasMore(res.documents.length === LIMIT);
                   {item.batch}
                 </td>
 
-                <td className="border p-2">
-                  {item.studentName}
-                </td>
+              <td className="border p-2">
+
+  {item.studentName}
+
+  <div className="text-xs text-indigo-700 break-all">
+
+    Enrollment No. {enrollmentNumber(item.$id)}
+
+  </div>
+
+</td>
 
               
                 <td className="border p-2">

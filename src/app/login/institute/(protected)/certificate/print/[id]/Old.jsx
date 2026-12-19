@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState } from "react";
@@ -289,6 +293,8 @@ String(
             qrCodeImage || "",
 
           verifyUrl,
+
+          enrollmentNumber: enrollmentNumber(cert.studentId),
 
           certificateNo:
             cert.certificateNo || "",
@@ -1046,17 +1052,39 @@ student.courseType === "multiple"
           />
         )}
 
-        {/* CERT NO + DATE */}
-        <div className="absolute bottom-[110px] left-[340px] font-semibold">
+     {/* CERTIFICATE DETAILS */}
 
-          <div>Certificate No : {certificateNo}</div>
+<div className="absolute bottom-[107px] left-[340px] font-semibold">
 
-          <div className="mt-1">
-            Date Of Issue : {student.issueDate || "N/A"}
-          </div>
+  {/* ENROLLMENT NUMBER */}
 
-        </div>
+  {student.enrollmentNumber && (
 
+    <div className="text-[12px] whitespace-nowrap">
+
+      Enrollment No. {student.enrollmentNumber}
+
+    </div>
+
+  )}
+
+  {/* CERTIFICATE NUMBER */}
+
+  <div>
+
+    Certificate No : {certificateNo}
+
+  </div>
+
+  {/* ISSUE DATE */}
+
+  <div className="mt-1">
+
+    Date Of Issue : {student.issueDate || "N/A"}
+
+  </div>
+
+</div>
         {/* INSTITUTE */}
         <div
           className="absolute bottom-[445px] left-[75px] w-[750px] text-center font-bold text-red-700"

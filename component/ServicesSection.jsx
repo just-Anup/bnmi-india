@@ -1,287 +1,295 @@
-'use client'
+"use client";
 
-import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { databases } from '@/lib/appwrite'
-import { Query } from 'appwrite'
+import { useRef } from "react";
 
-const DATABASE_ID =
-  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID
+import {
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 
-const COLLECTION_ID = 'services'
+import {
+  ArrowLeft,
+  ArrowRight,
+  MapPin,
+  Building2,
+} from "lucide-react";
+
+import {
+  useCollection,
+  HomeImage,
+  Reveal,
+  SectionLoading,
+} from "./HomeUI";
 
 export default function ServicesSection() {
-  const [services, setServices] = useState([])
-  const [isPaused, setIsPaused] =
-    useState(false)
+  const sliderRef = useRef(null);
 
-  /* ---------------- FETCH SERVICES ---------------- */
+  const reducedMotion = useReducedMotion();
 
-  useEffect(() => {
-    const fetchServices = async () => {
-      try {
-        if (!databases || !DATABASE_ID)
-          return
+  const {
+    data: services,
+    loading,
+  } = useCollection("services", "order");
 
-        const res =
-          await databases.listDocuments(
-            DATABASE_ID,
-            COLLECTION_ID,
-            [
-              Query.orderAsc('order'),
-              Query.limit(100),
-            ]
-          )
+  // SLIDER NAVIGATION
 
-        setServices(res.documents)
-      } catch (error) {
-        console.error(
-          'Services load failed:',
-          error
-        )
-      }
-    }
+  function scrollSlider(direction) {
+    const slider = sliderRef.current;
 
-    fetchServices()
-  }, [])
+    if (!slider) return;
 
-  /* ---------------- EMPTY ---------------- */
+    const card = slider.firstElementChild;
 
-  if (services.length === 0) {
-    return (
-      <section className="w-full bg-gradient-to-b from-[#0f0f0f] to-[#1a1a1a] py-28 overflow-hidden">
-        <div className="text-center text-gray-400">
-          Loading services...
-        </div>
-      </section>
-    )
+    if (!card) return;
+
+    const gap =
+      parseFloat(window.getComputedStyle(slider).columnGap) || 16;
+
+    const distance =
+      card.getBoundingClientRect().width + gap;
+
+    slider.scrollBy({
+      left: direction * distance,
+      behavior: reducedMotion ? "instant" : "smooth",
+    });
   }
 
+  if (loading) {
+    return <SectionLoading dark />;
+  }
+
+  if (!services.length) return null;
+
   return (
-    <section className="relative w-full overflow-hidden bg-gradient-to-b from-[#0f0f0f] to-[#1a1a1a] py-28">
+    <section className="relative overflow-hidden bg-[#060b1b] py-16 text-white md:py-24">
 
-      {/* BG GLOW */}
+      {/* BACKGROUND LIGHTS */}
 
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(25,185,241,0.12),transparent_65%)]" />
+      <div className="pointer-events-none absolute -left-48 top-20 h-[500px] w-[500px] rounded-full bg-violet-600/15 blur-[130px]" />
 
-      <div className="absolute left-1/2 top-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-500/10 blur-[140px]" />
+      <div className="pointer-events-none absolute -right-48 bottom-0 h-[450px] w-[450px] rounded-full bg-blue-600/10 blur-[120px]" />
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 text-center text-white">
+      <div className="relative mx-auto max-w-[1400px] px-5 md:px-10">
 
-        {/* HEADING */}
+        {/* SECTION HEADER */}
 
-        <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight">
-          Professional &{' '}
-          <span className="text-[#19b9f1]">
-            Trust-Focused
-          </span>
-        </h2>
+        <Reveal>
+          <div className="mb-10 flex flex-col justify-between gap-8 md:flex-row md:items-end">
 
-        <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mt-2">
-          OUR{' '}
-          <span className="text-[#19b9f1]">
-            TOP INSTITUTE
-          </span>
-        </h2>
+            <div>
 
-        {/* SLIDER */}
+              {/* SECTION BADGE */}
 
-        <div className="relative mt-20 overflow-hidden">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-violet-300">
+                <Building2 size={16} />
 
-          {/* LEFT FADE */}
+                Our network
+              </div>
 
-          <div className="absolute left-0 top-0 z-20 h-full w-24 bg-gradient-to-r from-[#0f0f0f] to-transparent pointer-events-none" />
+              {/* HEADING */}
 
-          {/* RIGHT FADE */}
+              <h2 className="text-4xl font-black leading-tight tracking-tight md:text-6xl">
+                Explore our
 
-          <div className="absolute right-0 top-0 z-20 h-full w-24 bg-gradient-to-l from-[#0f0f0f] to-transparent pointer-events-none" />
+                <br />
 
-          {/* CONTINUOUS SLIDER */}
+                <span className="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">
+                  Top Institutes
+                </span>
+              </h2>
 
-          <div
-            className="overflow-hidden"
-            onMouseEnter={() =>
-              setIsPaused(true)
-            }
-            onMouseLeave={() =>
-              setIsPaused(false)
-            }
-          >
+              {/* DESCRIPTION */}
 
-            <motion.div
-              animate={{
-                x: isPaused
-                  ? undefined
-                  : ['0%', '-50%'],
+              <p className="mt-5 max-w-xl leading-7 text-slate-400">
+                Discover the institutes that are bringing
+                practical education and new learning
+                opportunities to their communities.
+              </p>
+
+            </div>
+
+            {/* SLIDER BUTTONS */}
+
+            <div className="flex gap-3">
+
+              <motion.button
+                type="button"
+                aria-label="Previous institutes"
+                onClick={() => scrollSlider(-1)}
+                whileHover={
+                  reducedMotion ? {} : { scale: 1.1 }
+                }
+                whileTap={
+                  reducedMotion ? {} : { scale: 0.9 }
+                }
+                className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 transition-colors duration-300 hover:border-violet-500 hover:bg-violet-600"
+              >
+                <ArrowLeft size={20} />
+              </motion.button>
+
+              <motion.button
+                type="button"
+                aria-label="Next institutes"
+                onClick={() => scrollSlider(1)}
+                whileHover={
+                  reducedMotion ? {} : { scale: 1.1 }
+                }
+                whileTap={
+                  reducedMotion ? {} : { scale: 0.9 }
+                }
+                className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 transition-colors duration-300 hover:bg-violet-500 hover:text-white"
+              >
+                <ArrowRight size={20} />
+              </motion.button>
+
+            </div>
+          </div>
+        </Reveal>
+
+        {/* INSTITUTE SLIDER */}
+
+        <div
+          ref={sliderRef}
+          className="
+            flex
+            snap-x
+            snap-mandatory
+            gap-4
+            overflow-x-auto
+            pb-8
+            pt-4
+            [scrollbar-width:none]
+            [&::-webkit-scrollbar]:hidden
+          "
+        >
+          {services.map((item, index) => (
+            <motion.article
+              key={item.$id}
+              initial={
+                reducedMotion
+                  ? false
+                  : {
+                      opacity: 0,
+                      y: 35,
+                    }
+              }
+              whileInView={{
+                opacity: 1,
+                y: 0,
+              }}
+              viewport={{
+                once: true,
+                amount: 0.1,
               }}
               transition={{
-                repeat: Infinity,
-                duration: 40,
-                ease: 'linear',
+                duration: 0.5,
+                delay: (index % 6) * 0.08,
+                ease: "easeOut",
               }}
+              whileHover={
+                reducedMotion
+                  ? {}
+                  : {
+                      y: -8,
+                      transition: {
+                        duration: 0.25,
+                        delay: 0,
+                      },
+                    }
+              }
               className="
+                group
                 flex
-                min-w-max
-                items-center
-                gap-8
-                pr-8
+                w-[calc((100%_-_1rem)/2)]
+                shrink-0
+                snap-start
+                flex-col
+                overflow-hidden
+                rounded-[20px]
+                border
+                border-white/10
+                bg-white/[0.05]
+                transition-colors
+                duration-300
+                hover:border-violet-400/50
+                hover:bg-white/[0.08]
+                md:w-[calc((100%_-_2rem)/3)]
+                lg:w-[calc((100%_-_4rem)/5)]
+                xl:w-[calc((100%_-_5rem)/6)]
               "
             >
+              {/* INSTITUTE IMAGE */}
 
-              {[...services, ...services].map(
-                (item, i) => (
-                  <motion.div
-                    key={i}
-                    whileHover={{
-                      y: -10,
-                      scale: 1.03,
-                    }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 220,
-                      damping: 16,
-                    }}
-                    className="
-                      min-w-[300px]
-                      sm:min-w-[340px]
-                      lg:min-w-[360px]
-                      flex-shrink-0
-                    "
-                  >
-                    <ServiceCard
-                      title={item.title}
-                      imageUrl={
-                        item.imageUrl
-                      }
-                      text={
-                        item.description
-                      }
-                      state={item.state}
+              <div className="relative h-[130px] w-full shrink-0 overflow-hidden md:h-[150px]">
+
+                <HomeImage
+                  src={item.imageUrl}
+                  alt={item.title}
+                  className="h-full w-full object-cover transition-transform duration-700 ease-out motion-safe:group-hover:scale-110"
+                />
+
+                {/* IMAGE GRADIENT */}
+
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#10162b] via-transparent to-transparent" />
+
+                {/* STATE BADGE */}
+
+                {item.state && (
+                  <div className="absolute left-2 top-2 flex max-w-[90%] items-center gap-1 rounded-full border border-white/20 bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-md">
+
+                    <MapPin
+                      size={12}
+                      className="shrink-0 text-violet-300"
                     />
-                  </motion.div>
-                )
-              )}
 
-            </motion.div>
-          </div>
+                    <span className="truncate">
+                      {item.state}
+                    </span>
+
+                  </div>
+                )}
+
+                {/* INSTITUTE NUMBER */}
+
+                <div className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/15 text-xs font-bold text-white backdrop-blur-lg transition-colors duration-300 group-hover:bg-violet-600">
+
+                  {String(index + 1).padStart(2, "0")}
+
+                </div>
+
+              </div>
+
+              {/* INSTITUTE DETAILS */}
+
+              <div className="flex flex-1 flex-col p-4">
+
+                {/* INSTITUTE NAME */}
+
+                <h3 className="line-clamp-2 text-sm font-bold leading-snug text-white transition-colors duration-300 group-hover:text-violet-300 md:text-base">
+                  {item.title}
+                </h3>
+
+                {/* INSTITUTE DESCRIPTION */}
+
+                <p className="mt-2 line-clamp-3 text-xs leading-5 text-slate-400">
+                  {item.description}
+                </p>
+
+                {/* ANIMATED BOTTOM LINE */}
+
+                <div className="mt-auto pt-5">
+
+                  <div className="h-[3px] w-8 rounded-full bg-gradient-to-r from-violet-500 to-pink-500 transition-all duration-500 group-hover:w-full" />
+
+                </div>
+
+              </div>
+
+            </motion.article>
+          ))}
         </div>
+
       </div>
     </section>
-  )
-}
-
-/* ================= SERVICE CARD ================= */
-
-function ServiceCard({
-  title,
-  text,
-  imageUrl,
-  state,
-}) {
-  return (
-    <div
-      className="
-      group
-      relative
-      overflow-hidden
-      rounded-[32px]
-      border
-      border-white/10
-      bg-black/40
-      backdrop-blur-2xl
-      p-8
-      text-center
-      transition-all
-      duration-500
-      shadow-[0_10px_60px_rgba(0,0,0,0.45)]
-      min-h-[420px]
-    "
-    >
-
-      {/* GLOW */}
-
-      <div className="absolute inset-0 opacity-0 transition duration-700 group-hover:opacity-100">
-        <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/20 via-blue-500/10 to-cyan-500/20 blur-3xl" />
-      </div>
-
-      <div className="relative z-10 flex flex-col items-center">
-
-        {/* IMAGE */}
-
-        <div className="mb-6">
-
-          <div
-            className="
-            w-44
-            h-44
-            rounded-[28px]
-            overflow-hidden
-            border
-            border-white/10
-          "
-          >
-
-            {imageUrl && (
-              <img
-                src={imageUrl}
-                alt={title}
-                className="
-                  w-full
-                  h-full
-                  object-cover
-                  rounded-[28px]
-                  transition-transform
-                  duration-500
-                  group-hover:scale-105
-                "
-              />
-            )}
-
-          </div>
-        </div>
-
-        {/* TITLE */}
-
-        <h3 className="font-bold text-2xl tracking-wide">
-          {title}
-        </h3>
-
-        {/* DESCRIPTION */}
-
-        <p
-          className="
-          mt-4
-          text-gray-400
-          text-sm
-          leading-relaxed
-          transition
-          group-hover:text-gray-300
-        "
-        >
-          {text}
-        </p>
-
-        {/* STATE */}
-
-        {state && (
-          <span
-            className="
-            mt-5
-            px-4
-            py-1
-            text-xs
-            rounded-full
-            bg-[#19b9f1]/20
-            text-[#19b9f1]
-            border
-            border-[#19b9f1]/30
-          "
-          >
-            📍 {state}
-          </span>
-        )}
-
-      </div>
-    </div>
-  )
+  );
 }

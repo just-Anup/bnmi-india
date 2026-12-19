@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useState, useRef } from "react";
 import { useParams } from "next/navigation";
 import { databases } from "@/lib/appwrite";
@@ -200,6 +204,30 @@ export default function IDCard() {
         <div className="absolute top-[427px] left-[150px] text-lg">
           {student.rollNumber}
         </div>
+
+{/* ENROLLMENT NUMBER */}
+
+<div
+  className="
+    absolute
+    top-[454px]
+    left-[23px]
+    w-[190px]
+    text-center
+    text-[10px]
+    leading-tight
+    break-all
+    font-semibold
+  "
+>
+
+  <span className="block">
+    Enrollment No.
+  </span>
+
+  {enrollmentNumber(student.$id)}
+
+</div>
 
         {/* OWNER NAME */}
         <div className="absolute bottom-[30px] left-[46px] text-xs font-semibold">

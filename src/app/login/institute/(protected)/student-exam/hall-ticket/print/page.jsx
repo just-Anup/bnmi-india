@@ -1,5 +1,10 @@
 "use client";
 
+
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useState, useRef } from "react";
 import QRCode from "react-qr-code";
 import * as htmlToImage from "html-to-image";
@@ -213,6 +218,31 @@ export default function PrintHallTicket() {
               <div className="absolute top-[415px] left-[190px]">
                 {student.studentName}
               </div>
+
+
+              {/* ENROLLMENT NUMBER */}
+
+<div
+  className="
+    absolute
+    top-[337px]
+    right-[95px]
+    text-[10px]
+    leading-[13px]
+    text-right
+    font-semibold
+  "
+>
+
+  <span className="block">
+    Enrollment No.
+  </span>
+
+  {enrollmentNumber(student.$id)}
+
+</div>
+
+
               {/* ROLL NUMBER */}
 
               <div className="absolute top-[365px] right-[120px] text-lg font-semibold">

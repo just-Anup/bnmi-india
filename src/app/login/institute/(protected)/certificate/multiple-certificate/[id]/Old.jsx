@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useRef } from "react";
@@ -383,6 +387,8 @@ export default function PrintCertificate({ approvedRecord }) {
             cert.instituteName ||
             studentData?.instituteName ||
             "",
+
+            enrollmentNumber: enrollmentNumber(cert.studentId),
 
           certificateNo:
             cert.certificateNo || "",
@@ -1152,19 +1158,39 @@ export default function PrintCertificate({ approvedRecord }) {
           />
         )}
 
-        {/* CERTIFICATE NO + DATE */}
-        <div className="absolute bottom-[110px] left-[340px] font-semibold">
+      {/* CERTIFICATE DETAILS */}
 
-          <div>
-            Certificate No : {certificateNo}
-          </div>
+<div className="absolute bottom-[100px] left-[340px] font-semibold">
 
-          <div className="mt-1">
-            Date Of Issue :{" "}
-            {student.issueDate || "N/A"}
-          </div>
+  {/* ENROLLMENT NUMBER */}
 
-        </div>
+  {student.enrollmentNumber && (
+
+    <div className="text-[13px] whitespace-nowrap">
+
+      Enrollment No. {student.enrollmentNumber}
+
+    </div>
+
+  )}
+
+  {/* CERTIFICATE NUMBER */}
+
+  <div>
+
+    Certificate No : {certificateNo}
+
+  </div>
+
+  {/* ISSUE DATE */}
+
+  <div className="mt-1">
+
+    Date Of Issue : {student.issueDate || "N/A"}
+
+  </div>
+
+</div>
 
         {/* ATC */}
         <div

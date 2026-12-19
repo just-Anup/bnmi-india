@@ -1,208 +1,222 @@
-'use client'
+"use client";
 
-import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { databases } from '@/lib/appwrite'
-import { Query } from 'appwrite'
-import TestimonialCard from '../component/TestimonialCard'
+import {
+  useEffect,
+  useState,
+} from "react";
 
-const DATABASE_ID =
-  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 
-const COLLECTION_ID = 'testimonials'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Quote,
+  Pause,
+  Play,
+} from "lucide-react";
+
+import {
+  useCollection,
+  HomeImage,
+  SectionHeading,
+  SectionLoading,
+} from "./HomeUI";
 
 export default function TestimonialsSection() {
-  const [testimonials, setTestimonials] =
-    useState([])
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
 
-  const [isPaused, setIsPaused] =
-    useState(false)
+  const reducedMotion = useReducedMotion();
 
-  /* ================= FETCH ================= */
+  const {
+    data: testimonials,
+    loading,
+  } = useCollection("testimonials", "order");
+
+  const total = testimonials.length;
 
   useEffect(() => {
-    const fetchTestimonials = async () => {
-      try {
-        if (!databases || !DATABASE_ID)
-          return
-
-        const res =
-          await databases.listDocuments(
-            DATABASE_ID,
-            COLLECTION_ID,
-            [Query.orderAsc('order')]
-          )
-
-        setTestimonials(
-          res?.documents || []
-        )
-      } catch (err) {
-        console.error(
-          'Testimonials load failed:',
-          err
-        )
-
-        setTestimonials([])
-      }
+    if (
+      total < 2 ||
+      paused ||
+      hovered ||
+      reducedMotion
+    ) {
+      return;
     }
 
-    fetchTestimonials()
-  }, [])
+    const timer = setInterval(() => {
+      setIndex((previous) => (previous + 1) % total);
+    }, 6500);
 
-  /* ================= EMPTY ================= */
+    return () => clearInterval(timer);
+  }, [total, paused, hovered, reducedMotion]);
 
-  if (
-    !Array.isArray(testimonials) ||
-    testimonials.length === 0
-  ) {
-    return null
+  if (loading) return <SectionLoading dark />;
+
+  if (!total) return null;
+
+  const current = testimonials[index % total];
+
+  function next() {
+    setIndex((previous) => (previous + 1) % total);
+  }
+
+  function previous() {
+    setIndex(
+      (previous) => (previous - 1 + total) % total
+    );
   }
 
   return (
-    <section
-      className="
-        py-24
-        bg-gradient-to-b
-        from-white
-        to-gray-50
-        relative
-        overflow-hidden
-      "
-    >
+    <section className="relative overflow-hidden bg-[#080d20] py-20 text-white md:py-32">
 
-      {/* HEADING */}
+      <div className="pointer-events-none absolute -left-32 top-0 h-[550px] w-[550px] rounded-full bg-violet-600/20 blur-[140px]" />
 
-      <div className="text-center mb-16">
+      <div className="pointer-events-none absolute -right-32 bottom-0 h-[450px] w-[450px] rounded-full bg-pink-500/10 blur-[130px]" />
 
-        <h2 className="text-4xl font-extrabold">
-          What Says Our <br />
+      <div className="relative mx-auto max-w-7xl px-5 md:px-10">
 
-          <span className="text-[#19b9f1]">
-            Student
-          </span>{' '}
-          Response
-        </h2>
+        <SectionHeading
+          dark
+          label="Testimonials"
+          title="Hear from our"
+          highlight="community."
+          description="Personal experiences shared by the people who know BNMI."
+        />
 
-      </div>
-
-      {/* LEFT BUTTON */}
-
-      <button
-        className="
-          absolute
-          left-4
-          top-1/2
-          -translate-y-1/2
-          z-30
-          w-12
-          h-12
-          rounded-full
-          bg-white
-          shadow-xl
-          text-2xl
-          hover:bg-[#19b9f1]
-          hover:text-white
-          transition-all
-          duration-300
-        "
-      >
-        ‹
-      </button>
-
-      {/* RIGHT BUTTON */}
-
-      <button
-        className="
-          absolute
-          right-4
-          top-1/2
-          -translate-y-1/2
-          z-30
-          w-12
-          h-12
-          rounded-full
-          bg-white
-          shadow-xl
-          text-2xl
-          hover:bg-[#19b9f1]
-          hover:text-white
-          transition-all
-          duration-300
-        "
-      >
-        ›
-      </button>
-
-      {/* SLIDER */}
-
-      <div
-        className="relative overflow-hidden px-10"
-        onMouseEnter={() =>
-          setIsPaused(true)
-        }
-        onMouseLeave={() =>
-          setIsPaused(false)
-        }
-      >
-
-        {/* LEFT FADE */}
-
-        <div className="absolute left-0 top-0 z-20 h-full w-24 bg-gradient-to-r from-white to-transparent pointer-events-none" />
-
-        {/* RIGHT FADE */}
-
-        <div className="absolute right-0 top-0 z-20 h-full w-24 bg-gradient-to-l from-white to-transparent pointer-events-none" />
-
-        {/* CONTINUOUS AUTO SLIDER */}
-
-        <motion.div
-          animate={{
-            x: isPaused
-              ? undefined
-              : ['0%', '-50%'],
-          }}
-          transition={{
-            repeat: Infinity,
-            duration: 35,
-            ease: 'linear',
-          }}
-          className="
-            flex
-            min-w-max
-            gap-6
-            py-4
-          "
+        <div
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          className="relative mx-auto max-w-5xl overflow-hidden rounded-[36px] border border-white/10 bg-white/[0.055] p-6 backdrop-blur-xl md:p-12"
         >
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={current.$id}
+              initial={
+                reducedMotion
+                  ? false
+                  : { opacity: 0, x: 40 }
+              }
+              animate={{
+                opacity: 1,
+                x: 0,
+              }}
+              exit={{
+                opacity: 0,
+                x: reducedMotion ? 0 : -40,
+              }}
+              transition={{
+                duration: reducedMotion ? 0 : 0.45,
+              }}
+              className="grid items-center gap-8 md:grid-cols-[260px_1fr] md:gap-14"
+            >
+              <div className="relative mx-auto w-full max-w-[260px]">
+                <div className="absolute inset-0 rotate-6 rounded-[30px] bg-gradient-to-br from-violet-500 to-pink-500" />
 
-          {[...testimonials, ...testimonials].map(
-            (t, index) => (
-              <motion.div
-                key={index}
-                whileHover={{
-                  y: -10,
-                  scale: 1.03,
-                }}
-                transition={{
-                  type: 'spring',
-                  stiffness: 220,
-                  damping: 16,
-                }}
-                className="flex-shrink-0"
-              >
+                <div className="relative aspect-square overflow-hidden rounded-[30px] border-4 border-white/10 md:aspect-[4/5]">
+                  <HomeImage
+                    src={current.imageUrl}
+                    alt={current.name}
+                    className="h-full w-full object-cover object-top"
+                  />
+                </div>
+              </div>
 
-                <TestimonialCard
-                  name={t.name}
-                  role={t.role}
-                  image={t.imageUrl}
-                  text={t.text}
+              <div>
+                <Quote
+                  size={58}
+                  className="mb-5 text-violet-400"
                 />
 
-              </motion.div>
-            )
-          )}
+                <blockquote className="text-xl font-medium leading-relaxed text-white md:text-2xl md:leading-[1.7]">
+                  “{current.text}”
+                </blockquote>
 
-        </motion.div>
+                <div className="mt-8">
+                  <h3 className="text-xl font-bold text-white">
+                    {current.name}
+                  </h3>
+
+                  <p className="mt-2 text-sm text-violet-300">
+                    {current.role}
+                  </p>
+                </div>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+
+          {total > 1 && (
+            <div className="mt-10 flex flex-wrap items-center justify-between gap-5 border-t border-white/10 pt-7">
+
+              <div className="flex flex-wrap items-center gap-2">
+                {testimonials.map((item, number) => (
+                  <button
+                    key={item.$id}
+                    type="button"
+                    aria-label={`Show testimonial ${number + 1}`}
+                    aria-current={
+                      number === index
+                        ? "true"
+                        : undefined
+                    }
+                    onClick={() => setIndex(number)}
+                    className={`h-2.5 cursor-pointer rounded-full transition-all duration-300 ${
+                      index === number
+                        ? "w-9 bg-violet-400"
+                        : "w-2.5 bg-white/25"
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <div className="flex gap-3">
+                {!reducedMotion && (
+                  <button
+                    type="button"
+                    aria-label={
+                      paused
+                        ? "Play testimonials"
+                        : "Pause testimonials"
+                    }
+                    onClick={() => setPaused(!paused)}
+                    className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/15 text-white transition hover:bg-white/10"
+                  >
+                    {paused ? (
+                      <Play size={18} />
+                    ) : (
+                      <Pause size={18} />
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  aria-label="Previous testimonial"
+                  onClick={previous}
+                  className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full border border-white/15 text-white transition hover:bg-violet-600"
+                >
+                  <ArrowLeft size={20} />
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="Next testimonial"
+                  onClick={next}
+                  className="flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-white text-slate-950 transition hover:bg-violet-500 hover:text-white"
+                >
+                  <ArrowRight size={20} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </section>
-  )
+  );
 }

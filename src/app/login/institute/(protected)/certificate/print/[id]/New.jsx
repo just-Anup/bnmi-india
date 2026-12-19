@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useRef } from "react";
@@ -387,6 +391,8 @@ export default function PrintCertificate({
           qrCode: qrCodeImage,
 
           verifyUrl,
+
+          enrollmentNumber: enrollmentNumber(cert.studentId),
 
           certificateNo:
             cert.certificateNo ||
@@ -1789,6 +1795,26 @@ function CertificateFace({
         13,     // FONT SIZE
         700     // FONT WEIGHT
       )}
+
+{/* ====================================== */}
+{/* ENROLLMENT NUMBER */}
+{/* ====================================== */}
+
+{s.enrollmentNumber && line(
+
+  "Enrollment No. " + s.enrollmentNumber,
+
+  306, // LEFT
+
+  1035, // TOP
+
+  288, // WIDTH
+
+  21, // HEIGHT
+
+  12 // FONT SIZE
+
+)}
 
 
       {/* ============================================= */}

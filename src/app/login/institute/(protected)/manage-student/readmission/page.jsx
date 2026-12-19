@@ -1,6 +1,11 @@
 
 "use client";
 
+import {
+  createAdmissionId,
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useState } from "react";
 import { databases, account } from "@/lib/appwrite";
 import { Query, ID } from "appwrite";
@@ -1003,13 +1008,18 @@ const handleSubmit = async (e) => {
     // CREATE ADMISSION FIRST
     // =====================================================
 
-    const created =
-      await databases.createDocument(
-        DATABASE_ID,
-        COLLECTION_ID,
-        ID.unique(),
-        finalData
-      );
+  const created =
+  await databases.createDocument(
+    DATABASE_ID,
+    COLLECTION_ID,
+
+    createAdmissionId(
+      admissionDate,
+      franchise
+    ),
+
+    finalData
+  );
 
     console.log(
       "RE-ADMISSION CREATED:",
@@ -1073,9 +1083,9 @@ const handleSubmit = async (e) => {
     // SUCCESS
     // =====================================================
 
-    alert(
-      `Re-Admission Successful\nExam Fee Deducted: ₹${examFees}`
-    );
+   alert(
+  `Re-Admission Successful\nEnrollment No. ${enrollmentNumber(created.$id)}\nExam Fee Deducted: ₹${examFees}`
+);
 
     router.push(
       "/login/institute/manage-student/admission"
@@ -1216,7 +1226,19 @@ const handleSubmit = async (e) => {
 
             <div>
               <strong>Name:</strong>{" "}
-              {selectedStudent.studentName}
+             {selectedStudent.studentName}
+
+<p className="break-all">
+
+  Previous enrollment {enrollmentNumber(selectedStudent.$id)}
+
+</p>
+
+<p>
+
+  The new course will receive its own enrollment number.
+
+</p>
             </div>
 
             <div>

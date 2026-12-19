@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
+
 import { useEffect, useState, useRef } from "react";
 import { useParams } from "next/navigation";
 import { databases } from "@/lib/appwrite";
@@ -168,6 +173,21 @@ export default function AdmissionForm() {
           src={`${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${student.photoId}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`}
           className="absolute top-[250px] right-[120px] w-[100px] h-[100px] object-cover"
         />
+
+{/* ENROLLMENT NUMBER */}
+
+<div
+  className="
+    absolute
+    top-[303px]
+    right-[230px]
+    text-[12px]
+    leading-[16px]
+    font-semibold
+  "
+>
+  Enrollment No. {enrollmentNumber(student.$id)}
+</div>
 
          {/* ROLL NUMBER */}
 

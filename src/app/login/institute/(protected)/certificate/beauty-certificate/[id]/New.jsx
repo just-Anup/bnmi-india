@@ -1,5 +1,10 @@
 "use client";
 
+
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useRef, useState } from "react";
 import { account, databases } from "@/lib/appwrite";
 import { Query } from "appwrite";
@@ -482,13 +487,13 @@ export default function PrintCertificate({
             f.address ||
             "",
 
+            enrollmentNumber: enrollmentNumber(cert.studentId),
 
           // CERTIFICATE NUMBER
 
           certificateNo:
             cert.certificateNo ||
             "",
-
 
           // ISSUE DATE
 
@@ -1742,6 +1747,26 @@ function CertificateFace({
         13,      // FONT SIZE
         700      // FONT WEIGHT
       )}
+
+{/* ====================================== */}
+{/* ENROLLMENT NUMBER */}
+{/* ====================================== */}
+
+{s.enrollmentNumber && line(
+
+  "Enrollment No. " + s.enrollmentNumber,
+
+  306, // LEFT
+
+  1035, // TOP
+
+  288, // WIDTH
+
+  21, // HEIGHT
+
+  12 // FONT SIZE
+
+)}
 
 
       {/* ============================================= */}

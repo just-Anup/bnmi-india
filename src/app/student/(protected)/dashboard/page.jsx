@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
@@ -259,10 +263,35 @@ useEffect(() => {
       <p className="font-medium">{student.motherName || "-"}</p>
     </div>
 
-    <div>
-      <p className="text-gray-500">Roll Number</p>
-      <p className="font-medium">{student.rollNumber || "-"}</p>
-    </div>
+   {/* ENROLLMENT NUMBER */}
+
+<div>
+
+  <p className="text-gray-500">
+    Enrollment Number
+  </p>
+
+  <p className="font-medium break-all">
+
+    {enrollmentNumber(student.$id)}
+
+  </p>
+
+</div>
+
+{/* ROLL NUMBER */}
+
+<div>
+
+  <p className="text-gray-500">
+    Roll Number
+  </p>
+
+  <p className="font-medium">
+    {student.rollNumber || "-"}
+  </p>
+
+</div>
 
     <div>
       <p className="text-gray-500">Age</p>

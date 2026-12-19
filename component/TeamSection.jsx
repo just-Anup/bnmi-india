@@ -1,245 +1,160 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { databases, storage } from "@/lib/appwrite";
-import { Query } from "appwrite";
+import { useRef } from "react";
 
-const DATABASE_ID =
-  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+import {
+  motion,
+  useReducedMotion,
+} from "framer-motion";
 
-const COLLECTION_ID = "team";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BriefcaseBusiness,
+} from "lucide-react";
+
+import {
+  useCollection,
+  HomeImage,
+  getImageUrl,
+  MEDIA_BUCKET,
+  SectionHeading,
+  SectionLoading,
+} from "./HomeUI";
 
 const BUCKET_ID =
-  process.env.NEXT_PUBLIC_APPWRITE_BUCKET_ID;
+  process.env.NEXT_PUBLIC_APPWRITE_BUCKET_ID ||
+  MEDIA_BUCKET;
 
-export default function TeamSlider() {
-  const [team, setTeam] = useState([]);
-  const [isPaused, setIsPaused] =
-    useState(false);
+export default function TeamSection() {
+  const sliderRef = useRef(null);
 
-  /* ================= FETCH TEAM ================= */
+  const reducedMotion = useReducedMotion();
 
-  useEffect(() => {
-    const fetchTeam = async () => {
-      try {
-        const res =
-          await databases.listDocuments(
-            DATABASE_ID,
-            COLLECTION_ID,
-            [Query.orderAsc("order")]
-          );
+  const {
+    data: team,
+    loading,
+  } = useCollection("team", "order");
 
-        setTeam(res.documents || []);
-      } catch (err) {
-        console.error(err);
-      }
-    };
+  function moveSlider(direction) {
+    const slider = sliderRef.current;
 
-    fetchTeam();
-  }, []);
+    if (!slider) return;
 
-  /* ================= IMAGE URL ================= */
+    const width =
+      slider.firstElementChild
+        ?.getBoundingClientRect().width || 310;
 
-  const getImageUrl = (image) => {
-    if (!image) return "/placeholder.png";
-
-    try {
-      if (
-        typeof image === "string" &&
-        image.startsWith("http")
-      ) {
-        return image;
-      }
-
-      if (typeof image === "string") {
-        return storage.getFileView(
-          BUCKET_ID,
-          image
-        ).href;
-      }
-
-      if (typeof image === "object") {
-        const id =
-          image.$id ||
-          image.fileId ||
-          image.id;
-
-        if (id) {
-          return storage.getFileView(
-            BUCKET_ID,
-            id
-          ).href;
-        }
-      }
-
-      return "/placeholder.png";
-    } catch {
-      return "/placeholder.png";
-    }
-  };
-
-  /* ================= LOADING ================= */
-
-  if (!team.length) {
-    return (
-      <section className="py-16 text-center text-white bg-[#1e1e1e]">
-        Loading team...
-      </section>
-    );
+    slider.scrollBy({
+      left: direction * (width + 24),
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
   }
 
+  if (loading) return <SectionLoading />;
+
+  if (!team.length) return null;
+
   return (
-    <section className="relative overflow-hidden bg-[#1e1e1e] py-20 text-white">
+    <section className="relative overflow-hidden bg-[#f8f9ff] py-20 md:py-32">
 
-      {/* BACKGROUND */}
+      <div className="pointer-events-none absolute right-0 top-0 h-[450px] w-[450px] rounded-full bg-purple-100/70 blur-[120px]" />
 
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.12),transparent_65%)]" />
+      <div className="relative mx-auto max-w-[1400px] px-5 md:px-10">
 
-      <div className="absolute left-1/2 top-1/2 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-500/10 blur-[140px]" />
-
-      {/* CONTENT */}
-
-      <div className="relative z-10 max-w-7xl mx-auto px-4">
-
-        {/* HEADING */}
-
-        <div className="text-center mb-14">
-
-          <h2 className="text-4xl md:text-5xl font-bold">
-            Our{" "}
-            <span className="text-cyan-400">
-              Team
-            </span>
-          </h2>
-
-          <p className="text-gray-400 mt-4 max-w-2xl mx-auto">
-            Meet the creative minds and skilled professionals
-            powering our vision forward.
-          </p>
-        </div>
-
-        {/* LEFT FADE */}
-
-        <div className="absolute left-0 top-0 z-20 h-full w-32 bg-gradient-to-r from-[#1e1e1e] to-transparent pointer-events-none" />
-
-        {/* RIGHT FADE */}
-
-        <div className="absolute right-0 top-0 z-20 h-full w-32 bg-gradient-to-l from-[#1e1e1e] to-transparent pointer-events-none" />
-
-        {/* ================= SLIDER ================= */}
+        <SectionHeading
+          label="Our team"
+          title="The people behind"
+          highlight="BNMI."
+          description="Meet the people who support our students, institutes and educational programmes."
+        />
 
         <div
-          className="overflow-hidden"
-          onMouseEnter={() =>
-            setIsPaused(true)
-          }
-          onMouseLeave={() =>
-            setIsPaused(false)
-          }
+          ref={sliderRef}
+          className="flex snap-x snap-mandatory gap-6 overflow-x-auto pb-8 pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
+          {team.map((member, index) => (
+            <motion.article
+              key={member.$id}
+              initial={
+                reducedMotion
+                  ? false
+                  : {
+                      opacity: 0,
+                      y: 45,
+                    }
+              }
+              whileInView={{
+                opacity: 1,
+                y: 0,
+              }}
+              viewport={{ once: true }}
+              transition={{
+                duration: 0.6,
+                delay: (index % 4) * 0.08,
+              }}
+              whileHover={
+                reducedMotion ? {} : { y: -8 }
+              }
+              className="group w-[82%] shrink-0 snap-start rounded-[32px] border border-slate-200 bg-white p-3 shadow-sm transition-shadow duration-500 hover:shadow-2xl hover:shadow-violet-100 sm:w-[47%] lg:w-[31%] xl:w-[23.5%]"
+            >
+              <div className="relative aspect-[4/5] overflow-hidden rounded-[24px] bg-slate-100">
+                <HomeImage
+                  src={getImageUrl(
+                    member.imageUrl,
+                    BUCKET_ID
+                  )}
+                  alt={member.name}
+                  className="h-full w-full object-cover object-top transition-transform duration-700 group-hover:scale-110"
+                />
 
-          <motion.div
-            animate={{
-              x: isPaused
-                ? undefined
-                : ["0%", "-50%"],
-            }}
-            transition={{
-              repeat: Infinity,
-              duration: 35,
-              ease: "linear",
-            }}
-            className="
-              flex
-              min-w-max
-              items-center
-              gap-8
-              pr-8
-            "
-          >
+                <div className="absolute inset-0 bg-gradient-to-t from-violet-950/50 via-transparent to-transparent opacity-60 transition-opacity duration-500 group-hover:opacity-100" />
 
-            {[...team, ...team].map(
-              (member, index) => (
-                <motion.div
-                  key={index}
-                  whileHover={{
-                    y: -10,
-                    scale: 1.03,
-                  }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 220,
-                    damping: 16,
-                  }}
-                  className="
-                    relative
-                    overflow-hidden
-                    rounded-[32px]
-                    border
-                    border-white/10
-                    bg-black
-                    shadow-[0_10px_60px_rgba(0,0,0,0.45)]
-                    w-[320px]
-                    flex-shrink-0
-                  "
-                >
+                {member.experience && (
+                  <div className="absolute bottom-4 left-4 right-4 flex items-center gap-2 rounded-2xl border border-white/20 bg-black/35 px-4 py-3 text-xs font-semibold text-white backdrop-blur-md">
+                    <BriefcaseBusiness size={17} />
 
-                  {/* GLOW */}
-
-                  <div className="absolute inset-0 opacity-0 transition duration-700 hover:opacity-100">
-                    <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/20 via-blue-500/10 to-cyan-500/20 blur-3xl" />
+                    {member.experience}
                   </div>
+                )}
+              </div>
 
-                  {/* IMAGE */}
+              <div className="px-3 pb-5 pt-6 text-center">
+                <h3 className="text-xl font-bold tracking-tight text-slate-950 transition-colors group-hover:text-violet-700">
+                  {member.name}
+                </h3>
 
-                  <div className="relative overflow-hidden p-3">
+                <p className="mt-2 text-sm font-medium text-slate-500">
+                  {member.role}
+                </p>
 
-                    <img
-                      src={getImageUrl(
-                        member.imageUrl
-                      )}
-                      alt={member.name}
-                      draggable={false}
-                      className="
-  w-full
-  h-[260px]
-  md:h-[320px]
-  object-cover
-  object-top
-  rounded-[26px]
-  transition-transform
-  duration-500
-  hover:scale-105
-"
-                    />
-
-                    <div className="absolute inset-0 rounded-[26px] bg-cyan-500/0 hover:bg-cyan-500/10 transition duration-500" />
-                  </div>
-
-                  {/* CONTENT */}
-
-                  <div className="p-5 text-center relative z-10">
-
-                    <h4 className="font-bold text-xl">
-                      {member.name}
-                    </h4>
-
-                    <p className="text-cyan-400 text-sm mt-2">
-                      {member.role}
-                    </p>
-
-                    <p className="text-gray-400 text-xs mt-3 leading-relaxed">
-                      {member.experience}
-                    </p>
-
-                  </div>
-                </motion.div>
-              )
-            )}
-
-          </motion.div>
+                <div className="mx-auto mt-5 h-1 w-8 rounded-full bg-gradient-to-r from-violet-600 to-pink-500 transition-all duration-500 group-hover:w-20" />
+              </div>
+            </motion.article>
+          ))}
         </div>
+
+        {team.length > 1 && (
+          <div className="mt-6 flex justify-center gap-4">
+            <button
+              type="button"
+              aria-label="Previous team members"
+              onClick={() => moveSlider(-1)}
+              className="flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-900 shadow-sm transition hover:border-violet-600 hover:bg-violet-600 hover:text-white"
+            >
+              <ArrowLeft size={22} />
+            </button>
+
+            <button
+              type="button"
+              aria-label="Next team members"
+              onClick={() => moveSlider(1)}
+              className="flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-slate-950 text-white shadow-lg transition hover:bg-violet-600"
+            >
+              <ArrowRight size={22} />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

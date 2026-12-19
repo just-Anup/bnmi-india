@@ -1,191 +1,354 @@
-'use client'
+"use client";
 
 export const dynamic = "force-dynamic";
 
-import { useState } from "react"
-import { databases } from "@/lib/appwrite"
-import { Query } from "appwrite"
+import {
+  useState,
+  useEffect,
+  useCallback
+} from "react";
 
-const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID
+import {
+  databases
+} from "@/lib/appwrite";
+
+import {
+  Query
+} from "appwrite";
+
+const DATABASE_ID =
+  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+
+const ENDPOINT =
+  process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT;
+
+const PROJECT_ID =
+  process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID;
+
+const BUCKET_ID =
+  "6986e8a4001925504f6b";
 
 export default function VerifyHome() {
 
-  const [activeTab, setActiveTab] = useState("student")
+  const [activeTab, setActiveTab] =
+    useState("student");
 
-  const [atc, setAtc] = useState("")
-  const [username, setUsername] = useState("")   // kept (not used)
-  const [password, setPassword] = useState("")   // kept (not used)
+  const [atc, setAtc] =
+    useState("");
 
-  const [certificateNo, setCertificateNo] = useState("") // ✅ added
+  const [enrollment, setEnrollment] =
+    useState("");
 
-  const [franchise, setFranchise] = useState(null)
-  const [student, setStudent] = useState(null)
+  const [error, setError] =
+    useState("");
 
-  const [loading, setLoading] = useState(false)
-  const [exam, setExam] = useState(null)
-const [franchiseData, setFranchiseData] = useState(null)
-const [showModal, setShowModal] = useState(false)
+  const [franchise, setFranchise] =
+    useState(null);
 
-  // 🔵 ATC VERIFY (UNCHANGED)
-const handleATCSearch = async () => {
+  const [student, setStudent] =
+    useState(null);
 
-  // Normalize whatever user enters
-  const cleanATC = atc
-    .trim()
-    .replace(/\s+/g, "")
-    .toUpperCase();
+  const [loading, setLoading] =
+    useState(false);
 
-  if (!cleanATC) {
-    return alert("Enter ATC Code");
-  }
+  const [franchiseData, setFranchiseData] =
+    useState(null);
 
-  setLoading(true);
+  const [showModal, setShowModal] =
+    useState(false);
 
-  try {
+  // ========================================
+  // GET IMAGE URL
+  // ========================================
 
-    console.log("Original ATC:", JSON.stringify(atc));
-    console.log("Clean ATC:", JSON.stringify(cleanATC));
+  const getImageUrl = (fileId) => {
 
-    const res = await databases.listDocuments(
-      DATABASE_ID,
-      "franchise_approved",
-      [
-        Query.equal("atcCode", cleanATC)
-      ]
+    if (!fileId) {
+      return "";
+    }
+
+    if (
+      fileId.startsWith("https://") ||
+      fileId.startsWith("http://")
+    ) {
+      return fileId;
+    }
+
+    return (
+      `${ENDPOINT}/storage/buckets/` +
+      `${BUCKET_ID}/files/` +
+      `${encodeURIComponent(fileId)}/view` +
+      `?project=${PROJECT_ID}`
+    );
+  };
+
+  // ========================================
+  // FRANCHISE VERIFICATION
+  // ========================================
+
+  const handleATCSearch = async () => {
+
+    const cleanATC = atc
+      .trim()
+      .replace(/\s+/g, "")
+      .toUpperCase();
+
+    if (!cleanATC) {
+      return alert("Enter ATC Code");
+    }
+
+    setLoading(true);
+
+    setFranchise(null);
+
+    setStudent(null);
+
+    setError("");
+
+    try {
+
+      const res =
+        await databases.listDocuments(
+          DATABASE_ID,
+
+          "franchise_approved",
+
+          [
+            Query.equal(
+              "atcCode",
+              cleanATC
+            ),
+
+            Query.limit(1)
+          ]
+        );
+
+      if (!res.documents.length) {
+
+        setError("Invalid ATC Code");
+
+        setFranchise(null);
+
+        return;
+      }
+
+      setFranchise(
+        res.documents[0]
+      );
+
+    } catch (error) {
+
+      console.error(
+        "ATC SEARCH ERROR:",
+        error
+      );
+
+      setError(
+        "Unable to verify franchise."
+      );
+
+    } finally {
+
+      setLoading(false);
+
+    }
+  };
+
+  // ========================================
+  // STUDENT ENROLLMENT VERIFICATION
+  // ========================================
+
+// ========================================
+// STUDENT ENROLLMENT VERIFICATION
+// ========================================
+
+const verify = useCallback(
+
+  async (number, signal) => {
+
+    setStudent(null);
+
+    setShowModal(false);
+
+    setFranchise(null);
+
+    setFranchiseData(null);
+
+    setError("");
+
+    if (!number?.trim()) {
+
+      setError(
+        "Please enter enrollment number."
+      );
+
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+
+      const response = await fetch(
+
+        "/api/verify-enrollment",
+
+        {
+
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json"
+          },
+
+          body: JSON.stringify({
+
+            enrollmentNumber:
+              number.trim()
+
+          }),
+
+          cache: "no-store",
+
+          signal
+
+        }
+
+      );
+
+      if (signal?.aborted) {
+        return;
+      }
+
+      // CHECK RESPONSE
+
+      const contentType =
+        response.headers.get("content-type") || "";
+
+      if (
+        !contentType.includes("application/json")
+      ) {
+
+        console.error(
+          "Verification API returned a non-JSON response",
+          response.status
+        );
+
+        setError(
+          `Verification API error (HTTP ${response.status}). Please check the API route.`
+        );
+
+        return;
+      }
+
+      const data = await response.json();
+
+      if (signal?.aborted) {
+        return;
+      }
+
+      // API ERROR
+
+      if (!response.ok) {
+
+        setError(
+          data.error ||
+          `Verification failed (${response.status})`
+        );
+
+        return;
+      }
+
+      // SUCCESS
+
+      setStudent(data);
+
+      setFranchiseData(
+        data.center || null
+      );
+
+      setShowModal(true);
+
+    } catch (error) {
+
+      if (
+        signal?.aborted ||
+        error.name === "AbortError"
+      ) {
+        return;
+      }
+
+      console.error(
+        "VERIFICATION REQUEST ERROR:",
+        error
+      );
+
+      setError(
+        "Unable to connect to the verification server."
+      );
+
+    } finally {
+
+      if (!signal?.aborted) {
+
+        setLoading(false);
+
+      }
+    }
+  },
+
+  []
+);
+
+  // ========================================
+  // AUTOMATIC QR CODE VERIFICATION
+  // ========================================
+
+  useEffect(() => {
+
+    const number =
+      new URLSearchParams(
+        window.location.search
+      ).get("enrollment");
+
+    if (!number) {
+      return;
+    }
+
+    const controller =
+      new AbortController();
+
+    setEnrollment(number);
+
+    verify(
+      number,
+      controller.signal
     );
 
-    if (!res.documents.length) {
+    return () => {
+      controller.abort();
+    };
 
-      alert("Invalid ATC Code ❌");
-      setFranchise(null);
+  }, [verify]);
 
-    } else {
+  // ========================================
+  // CHANGE TAB
+  // ========================================
 
-      setFranchise(res.documents[0]);
-      setStudent(null);
+  const changeTab = (tab) => {
 
-    }
+    setActiveTab(tab);
 
-  } catch (error) {
+    setError("");
 
-    console.error("ATC SEARCH ERROR:", error);
-    alert("Search failed");
+    setFranchise(null);
 
-  } finally {
+    setStudent(null);
 
-    setLoading(false);
+    setShowModal(false);
 
-  }
-};
+  };
 
-  // 🟢 STUDENT VERIFY (ONLY THIS UPDATED)
-const handleStudentVerify = async () => {
-
-  if (!certificateNo.trim()) {
-    return alert("Enter Certificate Number")
-  }
-
-  setLoading(true)
-
-  try {
-
-    // 🔍 SEARCH CERTIFICATE COLLECTION
-    const certRes = await databases.listDocuments(
-      DATABASE_ID,
-      "certificates",
-      [
-        Query.equal("certificateNo", certificateNo.trim()),
-        Query.equal("status", "approved")
-      ]
-    )
-
-    if (!certRes.documents.length) {
-      alert("Invalid Certificate Number ❌")
-      setStudent(null)
-      setLoading(false)
-      return
-    }
-
-    const certData = certRes.documents[0]
-
-    // 🔍 FETCH STUDENT USING studentId
-    const studentData = await databases.getDocument(
-      DATABASE_ID,
-      "student_admissions",
-      certData.studentId
-    )
-
-    setStudent({
-      ...studentData,
-      certificateNo: certData.certificateNo,
-      issueDate: certData.issueDate,
-      grade: certData.grade,
-      marks: certData.marks,
-      duration: certData.duration,
-      coursePeriod: certData.coursePeriod
-    })
-
-    setShowModal(true)
-
-    // 🔵 FETCH EXAM RESULT
-    try {
-
-      const examRes = await databases.listDocuments(
-        DATABASE_ID,
-        "exam_results",
-        [
-          Query.equal("studentName", studentData.studentName),
-          Query.equal("course", studentData.courseName)
-        ]
-      )
-
-      if (examRes.documents.length) {
-        setExam(examRes.documents[0])
-      } else {
-        setExam(null)
-      }
-
-    } catch (err) {
-      console.log("Exam fetch error:", err)
-    }
-
-    // 🟣 FETCH FRANCHISE
-    try {
-
-      const franRes = await databases.listDocuments(
-        DATABASE_ID,
-        "franchise_approved",
-        [
-          Query.equal(
-            "instituteName",
-            studentData.instituteName
-          )
-        ]
-      )
-
-      if (franRes.documents.length) {
-        setFranchiseData(franRes.documents[0])
-      } else {
-        setFranchiseData(null)
-      }
-
-    } catch (err) {
-      console.log("Franchise fetch error:", err)
-    }
-
-    setFranchise(null)
-
-  } catch (err) {
-
-    console.log("VERIFY ERROR:", err)
-    alert("Verification failed")
-
-  } finally {
-
-    setLoading(false)
-
-  }
-}
   return (
 
     <div className="min-h-screen bg-gradient-to-br from-gray-100 to-gray-300 flex items-center justify-center p-6">
@@ -193,238 +356,637 @@ const handleStudentVerify = async () => {
       <div className="w-full max-w-4xl">
 
         {/* HEADER */}
+
         <div className="text-center mb-8">
+
           <h1 className="text-4xl font-bold text-gray-800">
+
             BNMI Verification Portal
+
           </h1>
+
           <p className="text-gray-600 mt-2">
+
             Verify Franchise & Student Credentials
+
           </p>
+
         </div>
 
-        {/* CARD */}
+        {/* VERIFICATION CARD */}
+
         <div className="bg-white rounded-2xl shadow-xl p-6">
 
           {/* TABS */}
+
           <div className="flex mb-6 border-b">
 
- <button
-              onClick={() => setActiveTab("student")}
-              className={`flex-1 py-2 font-semibold ${
+            <button
+              disabled={loading}
+
+              onClick={() =>
+                changeTab("student")
+              }
+
+              className={`flex-1 py-3 font-semibold transition ${
                 activeTab === "student"
                   ? "border-b-2 border-blue-600 text-blue-600"
                   : "text-gray-500"
               }`}
             >
+
               Student Verification
+
             </button>
 
             <button
-              onClick={() => setActiveTab("atc")}
-              className={`flex-1 py-2 font-semibold ${
+              disabled={loading}
+
+              onClick={() =>
+                changeTab("atc")
+              }
+
+              className={`flex-1 py-3 font-semibold transition ${
                 activeTab === "atc"
                   ? "border-b-2 border-black text-black"
                   : "text-gray-500"
               }`}
             >
+
               Franchise Verification
+
             </button>
 
-           
-
           </div>
+
+          {/* STUDENT VERIFICATION */}
 
           {activeTab === "student" && (
 
-            <div className="space-y-4">
+            <form
+              className="space-y-4 text-gray-900"
 
-              {/* OLD LOGIN KEPT BUT NOT USED */}
-              {/* 
-              <input placeholder="Username" />
-              <input type="password" placeholder="Password" />
-              */}
+              onSubmit={(event) => {
 
-              {/* ✅ NEW FIELD */}
+                event.preventDefault();
+
+                if (!loading) {
+                  verify(enrollment);
+                }
+
+              }}
+            >
+
+              <label
+                htmlFor="enrollment"
+                className="block font-semibold"
+              >
+
+                Enrollment Number
+
+              </label>
+
               <input
-                placeholder="Enter Certificate Number"
-                value={certificateNo}
-                onChange={(e)=>setCertificateNo(e.target.value)}
-                className="w-full border p-3 rounded-lg focus:ring-2 focus:ring-blue-500"
+                id="enrollment"
+
+                type="text"
+
+                required
+
+                maxLength={80}
+
+                disabled={loading}
+
+                placeholder="Enter Enrollment Number"
+
+                value={enrollment}
+
+                onChange={(event) => {
+
+                  setEnrollment(
+                    event.target.value
+                  );
+
+                  setError("");
+
+                }}
+
+                autoCorrect="off"
+
+                spellCheck={false}
+
+                className="w-full border border-gray-300 p-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
 
+              <p className="text-sm text-gray-500">
+
+                Enter the enrollment number printed
+                on your admission form or ID card.
+
+              </p>
+
+              {error && (
+
+                <div
+                  role="alert"
+                  className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl"
+                >
+
+                  {error}
+
+                </div>
+
+              )}
+
               <button
-                onClick={handleStudentVerify}
-                className="w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 transition"
+                type="submit"
+
+                disabled={loading}
+
+                className="w-full bg-blue-600 text-white py-4 rounded-xl font-semibold hover:bg-blue-700 transition disabled:opacity-60"
               >
-                {loading ? "Verifying..." : "Verify Student"}
+
+                {loading
+                  ? "Verifying..."
+                  : "Verify Student"}
+
               </button>
 
-            </div>
+            </form>
+
           )}
 
-
-          {/* CONTENT */}
+          {/* FRANCHISE VERIFICATION */}
 
           {activeTab === "atc" && (
 
-            <div className="space-y-4">
+            <form
+              className="space-y-4"
 
-             <input
-  type="text"
-  placeholder="Enter ATC Code"
-  value={atc}
-  onChange={(e) => setAtc(e.target.value.toUpperCase())}
-  autoCapitalize="characters"
-  autoCorrect="off"
-  spellCheck={false}
-  inputMode="text"
-  className="w-full border p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-black"
-/>
+              onSubmit={(event) => {
+
+                event.preventDefault();
+
+                if (!loading) {
+                  handleATCSearch();
+                }
+
+              }}
+            >
+
+              <label
+                htmlFor="atc"
+                className="block font-semibold text-gray-800"
+              >
+
+                ATC Code
+
+              </label>
+
+              <input
+                id="atc"
+
+                type="text"
+
+                required
+
+                placeholder="Enter ATC Code"
+
+                value={atc}
+
+                onChange={(event) => {
+
+                  setAtc(
+                    event.target.value.toUpperCase()
+                  );
+
+                  setError("");
+
+                }}
+
+                autoCapitalize="characters"
+
+                autoCorrect="off"
+
+                spellCheck={false}
+
+                className="w-full border border-gray-300 p-4 rounded-xl text-black focus:outline-none focus:ring-2 focus:ring-black"
+              />
+
+              {error && (
+
+                <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-xl">
+
+                  {error}
+
+                </div>
+
+              )}
 
               <button
-                onClick={handleATCSearch}
-                className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition"
+                type="submit"
+
+                disabled={loading}
+
+                className="w-full bg-black text-white py-4 rounded-xl font-semibold hover:bg-gray-800 transition disabled:opacity-60"
               >
-                {loading ? "Verifying..." : "Verify ATC"}
+
+                {loading
+                  ? "Verifying..."
+                  : "Verify ATC"}
+
               </button>
 
-            </div>
+            </form>
+
           )}
 
         </div>
 
-        {/* RESULT SECTION */}
+        {/* FRANCHISE RESULT */}
 
         {franchise && (
-          <div className="mt-6 bg-white p-6 rounded-2xl shadow-lg">
 
-            <h2 className="text-xl font-bold text-green-600 mb-4 text-center">
+          <div className="mt-6 bg-white p-6 rounded-2xl shadow-lg text-gray-800">
+
+            <h2 className="text-xl font-bold text-green-600 mb-5 text-center">
+
               ✔ Verified Franchise
+
             </h2>
 
-            <div className="grid grid-cols-2 gap-4 text-sm">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
 
-              <p><b>Institute:</b> {franchise.instituteName}</p>
-              <p><b>Owner:</b> {franchise.name}</p>
-              <p><b>ATC Code:</b> {franchise.atcCode}</p>
-              <p><b>Email:</b> {franchise.email}</p>
-              <p><b>Mobile:</b> {franchise.mobile}</p>
-              <p><b>City:</b> {franchise.city}</p>
+              <p>
+                <b>Institute:</b>{" "}
+                {franchise.instituteName}
+              </p>
+
+              <p>
+                <b>Owner:</b>{" "}
+                {franchise.name}
+              </p>
+
+              <p>
+                <b>ATC Code:</b>{" "}
+                {franchise.atcCode}
+              </p>
+
+              <p>
+                <b>Email:</b>{" "}
+                {franchise.email}
+              </p>
+
+              <p>
+                <b>Mobile:</b>{" "}
+                {franchise.mobile}
+              </p>
+
+              <p>
+                <b>City:</b>{" "}
+                {franchise.city}
+              </p>
 
             </div>
 
           </div>
-        )}
-{showModal && student && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md">
 
-    {/* CARD */}
-    <div className="relative w-[95%] max-w-3xl rounded-3xl p-8 shadow-2xl
-    bg-gradient-to-br from-indigo-100 via-white to-blue-100 border border-gray-200">
-
-      {/* CLOSE */}
-      <button
-        onClick={() => setShowModal(false)}
-        className="absolute top-4 right-5 text-2xl text-gray-500 hover:text-red-500"
-      >
-        ✕
-      </button>
-
-      {/* HEADER */}
-      <div className="text-center mb-6">
-        <h2 className="text-3xl font-extrabold text-green-600">
-          ✔ Verified Student
-        </h2>
-        <p className="text-gray-500 text-sm">
-          Official BNMI Verification
-        </p>
-      </div>
-
-      {/* PROFILE */}
-      <div className="flex flex-col items-center gap-3 mb-6">
-
-        {student.photoId && (
-          <img
-            src={`${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/6986e8a4001925504f6b/files/${student.photoId}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`}
-            className="w-32 h-32 rounded-full border-4 border-indigo-500 shadow-lg"
-          />
         )}
 
-        <h3 className="text-2xl font-bold text-gray-800">
-          {student.studentName}
-        </h3>
+        {/* STUDENT VERIFICATION MODAL */}
 
-        {/* COURSE */}
-        <span className="bg-indigo-600 text-white px-5 py-1 rounded-full text-sm font-semibold shadow">
-          {student.courseName}
-        </span>
+        {showModal && student && (
 
-      </div>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-3">
 
-      {/* 🔵 STUDENT DETAILS */}
-      <div className="bg-white rounded-2xl p-5 shadow-md border mb-5">
+            <div className="relative max-h-[90vh] overflow-y-auto text-gray-900 w-full max-w-3xl rounded-3xl p-5 md:p-8 shadow-2xl bg-gradient-to-br from-indigo-100 via-white to-blue-100 border border-gray-200">
 
-        <h3 className="text-lg font-bold text-indigo-600 mb-3 border-b pb-1">
-          Student Details
-        </h3>
+              {/* CLOSE BUTTON */}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <button
+                onClick={() =>
+                  setShowModal(false)
+                }
 
-          <p><b>Date of Issue:</b> {student.issueDate}</p>
-          <p><b>Duration:</b> {student.duration || "1 YEAR"}</p>
+                aria-label="Close verification"
 
-          <p><b>Certificate No:</b> {student.certificateNo}</p>
-          <p><b>Grade:</b> {exam?.grade || "—"}</p>
+                className="absolute top-4 right-5 text-2xl text-gray-500 hover:text-red-500"
+              >
 
-          <p className="md:col-span-2">
-            <b>Percentage:</b> {exam?.percentage ? `${exam.percentage}%` : "—"}
-          </p>
+                ✕
 
-        </div>
+              </button>
 
-      </div>
+              {/* HEADER */}
 
-      {/* 🟣 FRANCHISE DETAILS */}
-      <div className="bg-white rounded-2xl p-5 shadow-md border">
+              <div className="text-center mb-6">
 
-        <h3 className="text-lg font-bold text-purple-600 mb-3 border-b pb-1">
-          Franchise Details
-        </h3>
+                <h2 className="text-2xl md:text-3xl font-extrabold text-green-600">
 
-        {/* LOGO */}
-        {franchiseData?.logo && (
-          <div className="flex justify-center mb-4">
-            <img
-              src={
-                franchiseData.logo.startsWith("http")
-                  ? franchiseData.logo
-                  : `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/6986e8a4001925504f6b/files/${franchiseData.logo}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`
-              }
-              className="w-20 h-20 object-contain drop-shadow-md"
-            />
+                  ✔ Enrollment Verified
+
+                </h2>
+
+                <p className="text-gray-500 text-sm mt-2">
+
+                  Official BNMI Verification
+
+                </p>
+
+              </div>
+
+              {/* STUDENT PROFILE */}
+
+              <div className="flex flex-col items-center gap-3 mb-6">
+
+                {student.photoId && (
+
+                  <img
+                    src={getImageUrl(
+                      student.photoId
+                    )}
+
+                    alt="Student"
+
+                    className="w-32 h-32 rounded-full object-cover object-top border-4 border-indigo-500 shadow-lg"
+                  />
+
+                )}
+
+                <h3 className="text-2xl font-bold text-gray-800 text-center">
+
+                  {student.studentName}
+
+                </h3>
+
+                <span className="bg-indigo-600 text-white px-5 py-2 rounded-full text-sm font-semibold shadow text-center">
+
+                  {student.courseName}
+
+                </span>
+
+              </div>
+
+              {/* ENROLLMENT NUMBER */}
+
+              <div className="bg-indigo-600 text-white rounded-2xl p-5 mb-5 text-center shadow-lg">
+
+                <p className="text-xs uppercase tracking-widest text-indigo-100">
+
+                  Enrollment Number
+
+                </p>
+
+                <h3 className="text-lg md:text-xl font-bold mt-2 break-all">
+
+                  {student.enrollmentNumber}
+
+                </h3>
+
+              </div>
+
+              {/* STUDENT DETAILS */}
+
+              <div className="bg-white rounded-2xl p-5 shadow-md border mb-5">
+
+                <h3 className="text-lg font-bold text-indigo-600 mb-4 border-b pb-2">
+
+                  Student Details
+
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+
+                  <p>
+
+                    <b>Student Name:</b>{" "}
+
+                    {student.studentName}
+
+                  </p>
+
+                  <p>
+
+                    <b>Course:</b>{" "}
+
+                    {student.courseName}
+
+                  </p>
+
+                  <p>
+
+                    <b>Duration:</b>{" "}
+
+                    {student.duration || "—"}
+
+                  </p>
+
+                  <p>
+
+                    <b>Enrollment:</b>{" "}
+
+                    <span className="font-bold text-green-600">
+
+                      Verified
+
+                    </span>
+
+                  </p>
+
+                </div>
+
+              </div>
+
+              {/* CERTIFICATE DETAILS */}
+
+              <div className="bg-white rounded-2xl p-5 shadow-md border mb-5">
+
+                <h3 className="text-lg font-bold text-indigo-600 mb-4 border-b pb-2">
+
+                  Certificate Details
+
+                </h3>
+
+                {student.certificate ? (
+
+                  <>
+
+                    <div className="mb-4 bg-green-50 text-green-700 font-semibold p-3 rounded-xl">
+
+                      ✔ Certificate Approved
+
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+
+                      <p>
+
+                        <b>Certificate No:</b>{" "}
+
+                        {
+                          student.certificate
+                            .certificateNo
+                        }
+
+                      </p>
+
+                      <p>
+
+                        <b>Date of Issue:</b>{" "}
+
+                        {
+                          student.certificate
+                            .issueDate || "—"
+                        }
+
+                      </p>
+
+                      <p>
+
+                        <b>Grade:</b>{" "}
+
+                        {
+                          student.certificate
+                            .grade || "—"
+                        }
+
+                      </p>
+
+                      <p>
+
+                        <b>Percentage:</b>{" "}
+
+                        {student.certificate
+                          .percentage != null
+
+                          ? String(
+                              student.certificate
+                                .percentage
+                            ).replace(/%$/, "") + "%"
+
+                          : "—"}
+
+                      </p>
+
+                    </div>
+
+                  </>
+
+                ) : (
+
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-700 text-sm">
+
+                    The student is enrolled with BNMI.
+
+                    No approved certificate is currently
+                    available for this enrollment.
+
+                  </div>
+
+                )}
+
+              </div>
+
+              {/* FRANCHISE DETAILS */}
+
+              <div className="bg-white rounded-2xl p-5 shadow-md border">
+
+                <h3 className="text-lg font-bold text-purple-600 mb-4 border-b pb-2">
+
+                  Franchise Details
+
+                </h3>
+
+                {franchiseData?.logo && (
+
+                  <div className="flex justify-center mb-5">
+
+                    <img
+                      src={getImageUrl(
+                        franchiseData.logo
+                      )}
+
+                      alt="Institute Logo"
+
+                      className="w-24 h-24 object-contain rounded-full border bg-white p-2"
+                    />
+
+                  </div>
+
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+
+                  <p>
+
+                    <b>Institute:</b>{" "}
+
+                    {student.instituteName || "—"}
+
+                  </p>
+
+                  <p className="break-all">
+
+                    <b>Email:</b>{" "}
+
+                    {franchiseData?.email || "—"}
+
+                  </p>
+
+                  <p>
+
+                    <b>Phone:</b>{" "}
+
+                    {franchiseData?.mobile || "—"}
+
+                  </p>
+
+                  <p>
+
+                    <b>City:</b>{" "}
+
+                    {franchiseData?.city || "—"}
+
+                  </p>
+
+                  <p className="md:col-span-2">
+
+                    <b>Address:</b>{" "}
+
+                    {
+                      franchiseData?.address ||
+                      "Not Available"
+                    }
+
+                  </p>
+
+                </div>
+
+              </div>
+
+              {/* CLOSE BUTTON */}
+
+              <button
+                onClick={() =>
+                  setShowModal(false)
+                }
+
+                className="mt-6 w-full bg-indigo-600 text-white py-3 rounded-xl font-semibold hover:bg-indigo-700 transition"
+              >
+
+                Close Verification
+
+              </button>
+
+            </div>
+
           </div>
+
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-
-          <p><b>Institute:</b> {student.instituteName}</p>
-          <p><b>Email:</b> {franchiseData?.email || "—"}</p>
-
-          <p><b>Phone:</b> {franchiseData?.mobile || "—"}</p>
-
-          <p className="md:col-span-2">
-            <b>Address:</b>{franchiseData?.city} {franchiseData?.address || "Not Available"}
-          </p>
-
-        </div>
-
       </div>
 
     </div>
-  </div>
-)}
-      </div>
 
-    </div>
-  )
+  );
 }

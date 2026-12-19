@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  createAdmissionId,
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useState, useEffect } from "react";
 import { databases, account } from "@/lib/appwrite";
 import { ID, Storage, Client, Query } from "appwrite";
@@ -658,7 +663,18 @@ courseStatus: "Active",
       franchise.franchiseId
     )
 
-    const currentWallet = Number(franchiseDoc.wallet || 0)
+  // ========================================
+// GENERATE ENROLLMENT NUMBER
+// ========================================
+
+const admissionKey = createAdmissionId(
+  finalData.admissionDate,
+  franchiseDoc
+);
+
+const currentWallet = Number(
+  franchiseDoc.wallet || 0
+);
 
     if (ADMISSION_FEE > 0 && currentWallet < ADMISSION_FEE) {
       alert("Insufficient Wallet Balance")
@@ -701,43 +717,58 @@ courseStatus: "Active",
   )
 }
     // ✅ CREATE STUDENT (FINAL)
-    await databases.createDocument(
-      DATABASE_ID,
-      COLLECTION_ID,
-      ID.unique(),
-      {
-        ...finalData,
+// ========================================
+// CREATE STUDENT WITH ENROLLMENT NUMBER
+// ========================================
 
-        username,
-        password,
+await databases.createDocument(
+  DATABASE_ID,
+  COLLECTION_ID,
+  admissionKey,
+  {
+    ...finalData,
 
-        photoId,
-        signatureId,
+    username,
+    password,
 
-        franchiseEmail: user.email,
-        franchiseId: franchise.franchiseId,
-        instituteName: franchise.instituteName,
+    photoId,
+    signatureId,
 
-        semesterNumber: form.currentSemester,
+    franchiseEmail: user.email,
 
-currentSemester: form.currentSemester,
+    franchiseId: franchise.franchiseId,
 
-completedSemester: form.completedSemester,
+    instituteName: franchise.instituteName,
 
-totalSemesters: form.totalSemesters,
+    semesterNumber: form.currentSemester,
 
-courseStatus: form.courseStatus,
+    currentSemester: form.currentSemester,
 
-        createdById: franchise.userId,
-        createdByName: franchise.instituteName,
+    completedSemester: form.completedSemester,
 
-        createdAt: new Date().toISOString()
-      }
-    )
+    totalSemesters: form.totalSemesters,
 
-    alert("Student Registered Successfully")
+    courseStatus: form.courseStatus,
 
-    router.push("/login/institute/manage-student/admission")
+    createdById: franchise.userId,
+
+    createdByName: franchise.instituteName,
+
+    createdAt: new Date().toISOString()
+  }
+);
+
+// ========================================
+// SUCCESS MESSAGE
+// ========================================
+
+alert(
+  `Student Registered Successfully\nEnrollment No. ${enrollmentNumber(admissionKey)}`
+);
+
+router.push(
+  "/login/institute/manage-student/admission"
+);
 
 } catch (err) {
 
@@ -840,18 +871,34 @@ courseStatus: form.courseStatus,
 
         <div>
 
-          <label className="block mb-1 font-semibold">
-            Roll Number
-          </label>
+  {/* ROLL NUMBER */}
 
-          <input
-            name="rollNumber"
-            value={form.rollNumber} 
-            onChange={handleChange}
-            className="border p-2 w-full"
-          />
+  <label className="block mb-1 font-semibold">
+    Roll Number
+  </label>
 
-        </div>
+  <input
+    name="rollNumber"
+    value={form.rollNumber}
+    onChange={handleChange}
+    className="border p-2 w-full"
+  />
+
+  {/* ENROLLMENT NUMBER */}
+
+  <label className="block mt-3 font-semibold">
+
+    Enrollment Number
+
+    <input
+      readOnly
+      value="Assigned when admission is saved"
+      className="mt-1 border p-2 w-full text-sm font-normal bg-gray-50"
+    />
+
+  </label>
+
+</div>
 
       </div>
 

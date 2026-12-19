@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { databases } from "@/lib/appwrite";
@@ -47,11 +51,33 @@ export default function VerifyCertificate() {
         // =========================
         // CERTIFICATE ONLY
         // =========================
-        const certRes = await databases.listDocuments(
-          DATABASE_ID,
-          "certificates",
-          [Query.equal("studentId", id)]
-        );
+      const certRes = await databases.listDocuments(
+
+  DATABASE_ID,
+
+  "certificates",
+
+  [
+
+    Query.equal(
+      "studentId",
+      id
+    ),
+
+    Query.equal(
+      "status",
+      "approved"
+    ),
+
+    Query.orderDesc(
+      "$createdAt"
+    ),
+
+    Query.limit(1)
+
+  ]
+
+);
 
         if (!certRes.documents.length) {
           setData(false);
@@ -436,6 +462,25 @@ if (admission.courseType === "semester") {
 
         {/* INFO BOX */}
         <div className="mx-6 mt-7 border rounded-2xl overflow-hidden">
+
+          {/* ENROLLMENT NUMBER */}
+
+<div className="flex justify-between gap-4 p-4 border-b">
+
+  <span className="font-semibold">
+
+    Enrollment No.
+
+  </span>
+
+  <span className="text-right break-all">
+
+    {enrollmentNumber(id)}
+
+  </span>
+
+</div>
+
 
           {/* CERTIFICATE */}
           <div className="flex justify-between items-center gap-4 p-4 border-b">

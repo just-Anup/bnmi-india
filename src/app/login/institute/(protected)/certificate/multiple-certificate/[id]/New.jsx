@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  enrollmentNumber
+} from "@/lib/enrollment.mjs";
+
 import { useEffect, useRef, useState } from "react";
 import { account, databases } from "@/lib/appwrite";
 import { Query } from "appwrite";
@@ -291,6 +295,8 @@ export default function PrintCertificate({
           ...result,
 
           qrCode,
+
+          enrollmentNumber: enrollmentNumber(cert.studentId),
 
           certificateNo: cert.certificateNo,
 
@@ -1095,6 +1101,26 @@ function CertificateFace({
         21,
         13
       )}
+
+{/* ====================================== */}
+{/* ENROLLMENT NUMBER */}
+{/* ====================================== */}
+
+{s.enrollmentNumber && line(
+
+  "Enrollment No. " + s.enrollmentNumber,
+
+  306, // LEFT
+
+  1035, // TOP
+
+  288, // WIDTH
+
+  21, // HEIGHT
+
+  12 // FONT SIZE
+
+)}
 
       {/* ======================================
           CERTIFICATE NUMBER
