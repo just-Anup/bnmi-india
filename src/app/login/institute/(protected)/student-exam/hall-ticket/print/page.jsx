@@ -196,13 +196,41 @@ export default function PrintHallTicket() {
                 {franchise?.instituteName || ""}
               </div>
 
-              {/* PHOTO */}
-              {photoUrl && (
-                <img
-                  src={photoUrl}
-                  className="absolute top-[270px] left-[86px] w-[120px] h-[120px] object-cover"
-                />
-              )}
+            {/* STUDENT PHOTO - FULL IMAGE WITHOUT CROPPING */}
+
+{photoUrl && (
+
+  <div
+    className="
+      absolute
+      top-[270px]
+      left-[86px]
+      w-[120px]
+      h-[120px]
+      overflow-hidden
+      flex
+      items-center
+      justify-center
+      bg-white
+    "
+  >
+
+    <img
+      src={photoUrl}
+      alt={student.studentName || "Student Photo"}
+      className="w-full h-full object-contain object-center"
+      style={{
+        width: "100%",
+        height: "100%",
+        objectFit: "contain",
+        objectPosition: "center",
+        display: "block",
+      }}
+    />
+
+  </div>
+
+)}
 
               {/* COURSE NAME */}
               <div className="absolute top-[279px] left-[310px] font-semibold text-xs">
