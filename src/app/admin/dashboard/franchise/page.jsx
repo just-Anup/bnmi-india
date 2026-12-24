@@ -1673,7 +1673,7 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
               </div>
                   
               {/* Address */}
-              <div className="absolute top-[560px] w-full text-center text-sm px-20 font-semibold">
+              <div className="absolute top-[540px] w-full text-center text-sm px-20 font-semibold">
                 {selectedFranchise?.address}  {selectedFranchise?.city}, {selectedFranchise?.state} - {selectedFranchise?.pincode}
               </div>
 
