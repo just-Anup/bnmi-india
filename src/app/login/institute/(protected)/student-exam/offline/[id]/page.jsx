@@ -472,6 +472,22 @@ export default function ResultPage() {
 
       const result = res.documents[0];
 
+      // ==========================================
+// PROTECT ONLINE EXAMINATION MARKS
+// ==========================================
+
+if (result.$id.startsWith("onx")) {
+  alert(
+    "Online examination marks are calculated automatically."
+  );
+
+  router.replace(
+    "/login/institute/student-exam/result"
+  );
+
+  return;
+}
+
       let parsed =
         typeof result.marksArray === "string"
           ? JSON.parse(result.marksArray)
@@ -783,6 +799,12 @@ export default function ResultPage() {
 
       if (existingResult.documents.length > 0) {
         resultId = existingResult.documents[0].$id;
+
+        if (resultId.startsWith("onx")) {
+  throw new Error(
+    "Online examination marks cannot be changed manually."
+  );
+}
 
         const updatedDoc = await databases.updateDocument(
           DATABASE_ID,

@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import { databases, account } from "@/lib/appwrite";
 import { Query, ID } from "appwrite";
+import {
+  all,
+  staff,
+} from "@/lib/exam-client";
 
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
 const RESULT_COLLECTION = "exam_results";
@@ -28,14 +32,25 @@ export default function CertificatePage() {
       const user = await account.get();
 
       // ✅ LOAD RESULTS
-      const res = await databases.listDocuments(
-        DATABASE_ID,
-        RESULT_COLLECTION,
-        [
-          Query.orderDesc("$createdAt"),
-          Query.limit(500),
-        ]
-      );
+// ==========================================
+// LOAD ALL FRANCHISE RESULTS
+// ==========================================
+
+const res = await all(
+  RESULT_COLLECTION,
+
+  [
+    Query.equal(
+      "createdById",
+
+      user.$id
+    ),
+
+    Query.orderDesc(
+      "$createdAt"
+    ),
+  ]
+);
 
     
 
@@ -137,7 +152,17 @@ setResults([
         if (!student) continue;
 
 
+// ==========================================
+// ONLINE EXAMINATION CERTIFICATE
+// ==========================================
 
+if (student.$id.startsWith("onx")) {
+  await staff("apply", {
+    id: student.studentId,
+  });
+
+  continue;
+}
         
 
  const existingCert =
@@ -369,7 +394,7 @@ grade: student.grade || "",
           onClick={applyCertificate}
           className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:scale-105 transition-all duration-300 text-white px-6 py-3 rounded-xl shadow-lg font-semibold"
         >
-          Apply For Certificate
+          Approve &amp; Apply for Certificate
         </button>
 
       </div>
@@ -492,7 +517,9 @@ grade: student.grade || "",
                       </td>
                       <td>
 
-Semester {r.semesterNumber}
+{r.courseType === "semester"
+  ? "Semester " + r.semesterNumber
+  : "—"}
 
 </td>
 
@@ -501,23 +528,67 @@ Semester {r.semesterNumber}
                         {r.course}
                       </td>
 
-                      {/* EXAM MODE */}
-                      <td className="p-4">
-                        <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-semibold">
-                          OFFLINE
-                        </span>
-                      </td>
+                    {/* EXAM MODE */}
 
-                      {/* OBJECTIVE */}
-                      <td className="p-4 font-medium">
-                        {objective}
-                      </td>
+<td className="p-4">
 
-                      {/* PRACTICAL */}
-                      <td className="p-4 font-medium">
-                        {practical}
-                      </td>
+  <span
+    className={
+      r.$id.startsWith("onx")
+        ? "rounded-full bg-blue-100 px-3 py-1 text-sm font-semibold text-blue-700"
+        : "rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700"
+    }
+  >
+    {r.$id.startsWith("onx")
+      ? "ONLINE"
+      : "OFFLINE"}
+  </span>
 
+</td>
+
+{/* OBJECTIVE MARKS */}
+
+<td className="p-4 font-medium">
+
+  {r.$id.startsWith("onx") ? (
+    <span>
+      {Math.floor(
+        Number(r.percentage) / 2
+      )}
+
+      {" / 50"}
+
+      {r.courseType === "multiple"
+        ? " per subject"
+        : ""}
+    </span>
+  ) : (
+    objective
+  )}
+
+</td>
+
+{/* PRACTICAL MARKS */}
+
+<td className="p-4 font-medium">
+
+  {r.$id.startsWith("onx") ? (
+    <span>
+      {Math.ceil(
+        Number(r.percentage) / 2
+      )}
+
+      {" / 50"}
+
+      {r.courseType === "multiple"
+        ? " per subject"
+        : ""}
+    </span>
+  ) : (
+    practical
+  )}
+
+</td>
                       {/* PERCENTAGE */}
                       <td className="p-4 font-bold text-blue-700">
                         {r.percentage}%
@@ -543,7 +614,9 @@ Semester {r.semesterNumber}
 
                       {/* DATE */}
                       <td className="p-4 text-gray-600">
-                        {r.examDate || "-"}
+                        {r.examDate ||
+  r.createdAt?.slice(0, 10) ||
+  "-"}
                       </td>
 
                     </tr>

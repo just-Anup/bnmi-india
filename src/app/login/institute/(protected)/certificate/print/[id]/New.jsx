@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useRef } from "react";
 import QRCode from "qrcode";
-import { databases, account } from "@/lib/appwrite";
+import {
+  usePrintSource,
+} from "@/lib/bnmi-designs/PrintSource";
 import * as htmlToImage from "html-to-image";
 import { useParams } from "next/navigation";
 import { Query } from "appwrite";
@@ -109,6 +111,12 @@ function getImageUrl(fileId) {
 export default function PrintCertificate({
   approvedRecord,
 }) {
+
+  const {
+  databases,
+  account,
+} = usePrintSource();
+
   const { id } = useParams();
 
   const printRef = useRef(null);

@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useState } from "react";
 import QRCode from "qrcode"; // ✅ ADDED
-import { databases, account } from "@/lib/appwrite";
+import {
+  usePrintSource,
+} from "@/lib/bnmi-designs/PrintSource";
 import * as htmlToImage from "html-to-image";
 import { useRef } from "react";
 import { useParams } from "next/navigation";
@@ -52,6 +54,12 @@ function calculateCoursePeriod(durationText) {
 
 
 export default function PrintCertificate({ approvedRecord }) {
+
+  const {
+  databases,
+  account,
+} = usePrintSource();
+
   const { id } = useParams();
 
   const [percentage, setPercentage] = useState(0);

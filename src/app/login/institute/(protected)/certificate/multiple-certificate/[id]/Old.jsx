@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useRef } from "react";
 import QRCode from "qrcode";
-import { databases, account } from "@/lib/appwrite";
+import {
+  usePrintSource,
+} from "@/lib/bnmi-designs/PrintSource";
 import * as htmlToImage from "html-to-image";
 import { Query } from "appwrite";
 import { useParams } from "next/navigation";
@@ -193,6 +195,11 @@ function safeExportName(name) {
 // ============================================
 
 export default function PrintCertificate({ approvedRecord }) {
+  const {
+  databases,
+  account,
+} = usePrintSource();
+
   const { id } = useParams();
 
   const [student, setStudent] = useState(null);

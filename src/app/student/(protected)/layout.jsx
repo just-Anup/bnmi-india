@@ -159,8 +159,13 @@ const handleSignOut = async () => {
           />
 
           <SidebarItem
-            label="Results"
-          />
+  label="Results & Documents"
+  onClick={() =>
+    router.push(
+      "/student/exam"
+    )
+  }
+/>
 
           <SidebarItem
             label="Attendance"

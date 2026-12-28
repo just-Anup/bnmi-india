@@ -49,7 +49,11 @@ function fileUrl(id) {
 // FETCH ALL SUBJECT RESULTS
 // ============================================
 
-async function records(collection, studentId) {
+async function records(
+  databases,
+  collection,
+  studentId
+) {
   const rows = [];
 
   while (true) {
@@ -235,6 +239,7 @@ export default function PrintCertificate({
 
       const result = resultFor(
         await records(
+  databases,
           "student_subject_results",
           id
         )
@@ -497,6 +502,7 @@ export default function PrintCertificate({
         ],
       ]) {
         const rows = await records(
+  databases,
           collection,
           cert.studentId
         );

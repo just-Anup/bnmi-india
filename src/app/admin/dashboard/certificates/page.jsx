@@ -1,11 +1,17 @@
   "use client";
 
+  import {
+  CorrectionPanel,
+} from "@/lib/ExamCorrections";
+
   export const dynamic = "force-dynamic";
 
   import { useEffect, useState } from "react";
   import { databases } from "@/lib/appwrite";
   import { Query } from "appwrite";
-
+import {
+  staff,
+} from "@/lib/exam-client";
   import {
     design,
     approvalFields,
@@ -1372,108 +1378,211 @@ else if (marks >= 40) finalGrade = "C";
 
 
         // ✅ UPDATE DB
-        await databases.updateDocument(
-          DATABASE_ID,
-          CERT_COLLECTION,
-          id,
-          {
-            status: "approved",
+// ==========================================
+// CERTIFICATE APPROVAL DATA
+// ==========================================
 
-            ...approvalFields(
-              cert,
-              preference
-            ),
+const fields = {
+  status: "approved",
 
-            certificateNo,
-            issueDate,
-            verifyUrl,
-            grade: finalGrade,
+  ...approvalFields(
+    cert,
+    preference
+  ),
 
-            studentName:
-              studentData.studentName || "",
+  certificateNo,
 
-            fatherName:
-              studentData.fatherName || "",
+  issueDate,
 
-            motherName:
-              studentData.motherName || "",
+  verifyUrl,
 
-            course:
-              studentData.courseName || "",
+  grade: finalGrade,
 
-            duration: rawDuration,
-            coursePeriod: finalDuration,
+  studentName:
+    studentData.studentName || "",
 
+  fatherName:
+    studentData.fatherName || "",
 
+  motherName:
+    studentData.motherName || "",
 
-            instituteName:
-              studentData.instituteName || "",
+  course:
+    studentData.courseName || "",
 
-            photoId:
-              studentData.photoId || "",
+  duration: rawDuration,
 
-            signatureId:
-              studentData.signatureId || "",
+  coursePeriod: finalDuration,
 
-            franchiseSignature:
-              franchiseData?.signature || "",
+  instituteName:
+    studentData.instituteName || "",
 
-            franchiseName:
-              franchiseData?.instituteName ||
-              franchiseData?.franchiseName ||
-              franchiseData?.centerName ||
-              franchiseData?.name ||
-              "",
+  photoId:
+    studentData.photoId || "",
 
+  signatureId:
+    studentData.signatureId || "",
 
-            logo:
-              franchiseData?.logo || "",
+  franchiseSignature:
+    franchiseData?.signature || "",
 
-            city:
-              franchiseData?.city || "",
+  franchiseName:
+    franchiseData?.instituteName ||
+    franchiseData?.franchiseName ||
+    franchiseData?.centerName ||
+    franchiseData?.name ||
+    "",
 
-            ownerName:
-              franchiseData?.ownerName ||
-              franchiseData?.owner ||
-              franchiseData?.name ||
-              "",
-            courseType:
-              studentData.courseType || "",
+  logo:
+    franchiseData?.logo || "",
 
-            franchiseEmail:
-              studentData.franchiseEmail || "",
+  city:
+    franchiseData?.city || "",
 
-            dob:
-              studentData.dob || "",
+  ownerName:
+    franchiseData?.ownerName ||
+    franchiseData?.owner ||
+    franchiseData?.name ||
+    "",
 
-            relationType:
-              studentData.relationType || "",
+  courseType:
+    studentData.courseType || "",
 
-            surname:
-              studentData.surname || "",
+  franchiseEmail:
+    studentData.franchiseEmail || "",
 
-            courseId:
-              studentData.courseId || "",
+  dob:
+    studentData.dob || "",
 
-            courseCode:
-              studentData.courseCode || "",
+  relationType:
+    studentData.relationType || "",
 
-            subjects:
-              studentData.subjects || "",
+  surname:
+    studentData.surname || "",
 
-            selectedSubjectIds:
-              studentData.selectedSubjectIds || "",
+  courseId:
+    studentData.courseId || "",
 
-            semesterNumber:
-              studentData.semesterNumber || null,
+  courseCode:
+    studentData.courseCode || "",
 
-            showFatherInCertificate:
-              studentData.showFatherInCertificate,
+  subjects:
+    studentData.subjects || "",
 
-            showMotherInCertificate:
-              studentData.showMotherInCertificate,
-          }
-        );
+  selectedSubjectIds:
+    studentData.selectedSubjectIds || "",
+
+  semesterNumber:
+    studentData.semesterNumber || null,
+
+  showFatherInCertificate:
+    studentData.showFatherInCertificate,
+
+  showMotherInCertificate:
+    studentData.showMotherInCertificate,
+};
+
+// ==========================================
+// ONLINE EXAM CERTIFICATE APPROVAL
+// ==========================================
+
+// ==========================================
+// ONLINE CERTIFICATE APPROVAL
+// ==========================================
+
+if (id.startsWith("onc")) {
+
+  const decision = {
+
+    certId: id,
+
+    updated: cert.$updatedAt,
+
+    fields,
+  };
+
+  const response = await staff(
+    "decide",
+    decision
+  );
+
+  // ========================================
+  // CHECK MANUALLY CORRECTED MARKS
+  // ========================================
+
+  if (response.review) {
+
+    const review = response.review;
+
+    const confirmed = window.confirm(
+
+      "MANUALLY UPDATED EXAMINATION MARKS\n\n" +
+
+      `Original Marks: ${review.original}/100\n` +
+
+      `Previous Marks: ${review.before}/100\n` +
+
+      `Updated Marks: ${review.total}/100\n\n` +
+
+      `Franchise User ID: ${review.by}\n\n` +
+
+      `Updated On: ${new Date(
+        review.at
+      ).toLocaleString("en-IN")}\n\n` +
+
+      `Reason: ${review.reason}\n\n` +
+
+      "Do you approve this certificate with the revised marks?"
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    // ======================================
+    // CONFIRM ADMIN APPROVAL
+    // ======================================
+
+    const approved = await staff(
+      "decide",
+
+      {
+        ...decision,
+
+        confirmChange: review.id,
+      }
+    );
+
+    if (!approved.approved) {
+
+      throw new Error(
+        "The examination result has changed. Refresh and review the application again."
+      );
+    }
+
+  } else if (!response.approved) {
+
+    throw new Error(
+      "Certificate approval could not be confirmed."
+    );
+  }
+
+} else {
+
+  // ========================================
+  // EXISTING OFFLINE CERTIFICATE APPROVAL
+  // ========================================
+
+  await databases.updateDocument(
+    DATABASE_ID,
+
+    CERT_COLLECTION,
+
+    id,
+
+    fields
+  );
+}
 alert("Certificate Approved");
 
 loadCertificates();
@@ -1492,22 +1601,56 @@ loadCertificates();
 
 const rejectCertificate = async (id) => {
   try {
+    // ======================================
+    // ONLINE CERTIFICATE REJECTION
+    // ======================================
+
+    if (id.startsWith("onc")) {
+      const listed =
+        certificates.find(
+          (item) => item.$id === id
+        );
+
+      await staff("decide", {
+        certId: id,
+
+        updated:
+          listed?.$updatedAt,
+
+        reject: true,
+      });
+
+      await loadCertificates();
+
+      return;
+    }
+
+    // ======================================
+    // EXISTING CERTIFICATE REJECTION
+    // ======================================
+
     await databases.updateDocument(
       DATABASE_ID,
+
       CERT_COLLECTION,
+
       id,
+
       {
         status: "rejected",
       }
     );
 
-    loadCertificates();
-
-  } catch (err) {
-    console.error("REJECT ERROR:", err);
+    await loadCertificates();
+  } catch (error) {
+    console.error(
+      "REJECT ERROR:",
+      error
+    );
 
     alert(
-      err?.message || "Failed to reject certificate"
+      error?.message ||
+        "Failed to reject certificate."
     );
   }
 };
@@ -1540,6 +1683,11 @@ const rejectCertificate = async (id) => {
   <p className="text-gray-500 text-sm mt-2">
     Manage and approve student certificates
   </p>
+  {/* ======================================
+    APPROVED MARKS CORRECTION REQUESTS
+====================================== */}
+
+<CorrectionPanel />
 
   {/* GLOBAL SEARCH */}
 

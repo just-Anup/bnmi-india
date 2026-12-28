@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import { databases, account, storage } from "@/lib/appwrite";
 import { Query } from "appwrite";
+import {
+  all,
+  staff,
+} from "@/lib/exam-client";
 
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
 const COLLECTION_ID = "student_admissions";
@@ -19,26 +23,37 @@ export default function ExamPage() {
     fetchStudents();
   }, []);
 
-  const fetchStudents = async () => {
+const fetchStudents = async () => {
+  try {
+    const user =
+      await account.get();
 
-    try {
-
-      const user = await account.get();
-
-      const response = await databases.listDocuments(
-        DATABASE_ID,
+    const response =
+      await all(
         COLLECTION_ID,
-        [Query.equal("createdById", user.$id)]
+
+        [
+          Query.equal(
+            "createdById",
+
+            user.$id
+          ),
+        ]
       );
 
-      setStudents(response.documents);
+    setStudents(
+      response.documents
+    );
 
-    } catch (error) {
-      console.log(error);
-    }
+  } catch (error) {
+    console.error(error);
 
-  };
-
+    alert(
+      error.message ||
+        "Unable to load students."
+    );
+  }
+};
 
   const applyExam = async () => {
 
@@ -100,24 +115,46 @@ export default function ExamPage() {
 
         <div className="flex gap-4">
 
-          <select
-            value={examType}
-            onChange={(e) => setExamType(e.target.value)}
-            className="border p-2 rounded-md bg-white"
-          >
+       <select
+  value={examType}
+  onChange={(event) =>
+    setExamType(
+      event.target.value
+    )
+  }
+  className="rounded-xl border border-gray-300 bg-white px-4 py-3 text-gray-900 outline-none focus:border-blue-500"
+>
 
-            <option value="">Select Exam Type</option>
-            <option value="Online">Online</option>
-            <option value="Offline">Offline</option>
+  <option value="">
+    Select Exam Type
+  </option>
 
-          </select>
+  <option value="Online">
+    Online
+  </option>
 
-          <button
-            onClick={applyExam}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-md shadow"
-          >
-            Apply For Exam
-          </button>
+  <option value="Offline">
+    Offline
+  </option>
+
+  <option value="reset">
+    Reset Online Exam
+  </option>
+
+</select>
+
+       <button
+  onClick={applyExam}
+  className={
+    examType === "reset"
+      ? "rounded-xl bg-red-600 px-6 py-3 font-semibold text-white transition-all hover:bg-red-700"
+      : "rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition-all hover:bg-blue-700"
+  }
+>
+  {examType === "reset"
+    ? "Reset Examination"
+    : "Apply For Exam"}
+</button>
 
         </div>
 

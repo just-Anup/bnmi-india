@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { account, databases } from "@/lib/appwrite";
+import {
+  usePrintSource,
+} from "@/lib/bnmi-designs/PrintSource";
 import { Query } from "appwrite";
 import QRCode from "qrcode";
 import html2canvas from "html2canvas";
@@ -238,6 +240,11 @@ async function imageData(src) {
 export default function PrintMarksheetMultiple({
   approvedRecord: cert,
 }) {
+  const {
+  databases,
+  account,
+} = usePrintSource();
+
   const sheet = useRef(null);
 
   const [data, setData] = useState(null);

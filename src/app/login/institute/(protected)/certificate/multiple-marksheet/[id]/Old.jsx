@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { databases, account } from "@/lib/appwrite";
+import {
+  usePrintSource,
+} from "@/lib/bnmi-designs/PrintSource";
 import { Query } from "appwrite";
 import html2canvas from "html2canvas";
 import { useParams } from "next/navigation";
@@ -198,6 +200,11 @@ function safeExportName(name) {
 // ============================================
 
 export default function PrintMarksheetMultiple({ approvedRecord }) {
+  const {
+  databases,
+  account,
+} = usePrintSource();
+
   const { id } = useParams();
 
   const [student, setStudent] = useState(null);

@@ -1,234 +1,349 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import * as XLSX from "xlsx";
-import { databases } from "@/lib/appwrite";
 import {
-  ID,
-  Permission,
-  Role,
-  Query
-} from "appwrite";
+  useState,
+  useEffect,
+} from "react";
 
-const DATABASE_ID =
-  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+import * as XLSX from "xlsx";
 
-const COLLECTION_ID = "online_exam_questions";
+import {
+  staff,
+} from "@/lib/exam-client";
+
+import {
+  validate,
+  types,
+} from "@/lib/exam-rules.mjs";
+
+import Semester from "./Semester";
+
+// ==========================================
+// ADMIN QUESTION UPLOAD
+// ==========================================
 
 export default function UploadOnlineExam() {
+  const [
+    courseType,
+    setCourseType,
+  ] = useState("single");
 
-  const [file, setFile] = useState(null);
+  const [
+    options,
+    setOptions,
+  ] = useState([]);
 
-  const [courseType, setCourseType] =
-    useState("single");
+  const [
+    message,
+    setMessage,
+  ] = useState("");
 
-  const [courseName, setCourseName] =
-    useState("");
+  const [
+    busy,
+    setBusy,
+  ] = useState(false);
 
-  const [semester, setSemester] =
-    useState(1);
-
-  const [subjects, setSubjects] =
-    useState([]);
-
-  const [selectedSubject, setSelectedSubject] =
-    useState("");
-
-  const [loading, setLoading] =
-    useState(false);
-
-  // ✅ AUTO LOAD SUBJECTS
   useEffect(() => {
+    staff("catalog")
+      .then((result) => {
+        setOptions(
+          result.options
+        );
+      })
+      .catch((error) => {
+        setMessage(
+          error.message
+        );
+      });
+  }, []);
 
-    if (!courseName) return;
+  return (
+    <main className="min-h-screen bg-slate-950 p-6 text-white">
+      <section className="mx-auto max-w-5xl space-y-6">
 
-    loadSubjects();
+        <div className="rounded-3xl bg-gradient-to-r from-orange-500 to-orange-700 p-8">
 
-  }, [courseName, semester]);
+          <h1 className="text-3xl font-bold">
+            Online Examination
+          </h1>
 
-  const loadSubjects = async () => {
+          <p className="mt-2 text-orange-100">
+            Upload and manage course
+            question papers.
+          </p>
 
-    try {
+        </div>
 
-      // =========================
-      // SINGLE / BEAUTY
-      // =========================
-      if (
-        courseType === "single" ||
-        courseType === "beauty"
-      ) {
+        <div className="rounded-2xl bg-slate-900 p-5">
 
-        const res =
-          await databases.listDocuments(
-            DATABASE_ID,
-            "student_admissions",
-            [
-              Query.equal(
-                "courseName",
-                courseName
+          <label className="mb-3 block font-semibold">
+            Course Type
+          </label>
+
+          <select
+            className="w-full rounded-xl bg-slate-800 p-4 capitalize"
+            value={courseType}
+            disabled={busy}
+            onChange={(event) =>
+              setCourseType(
+                event.target.value
               )
-            ]
-          );
+            }
+          >
+            {[
+              ...types,
+              "semester",
+            ].map((type) => (
+              <option
+                key={type}
+                value={type}
+              >
+                {type.toUpperCase()}
+              </option>
+            ))}
+          </select>
 
-        if (
-          res.documents.length > 0 &&
-          res.documents[0].subjects
-        ) {
+        </div>
 
-          const sub =
-            res.documents[0].subjects;
+        {message && (
+          <p
+            role="alert"
+            className="rounded-xl bg-red-500/15 p-4 text-red-300"
+          >
+            {message}
+          </p>
+        )}
 
-          setSubjects([sub]);
-          setSelectedSubject(sub);
+        {courseType === "semester" ? (
+          <Semester />
+        ) : (
+          <Paper
+            key={courseType}
+            type={courseType}
+            options={options.filter(
+              (item) =>
+                item.courseType ===
+                courseType
+            )}
+            busy={busy}
+            setBusy={setBusy}
+          />
+        )}
 
-        }
+      </section>
+    </main>
+  );
+}
 
-        return;
-      }
+// ==========================================
+// QUESTION PAPER MANAGEMENT
+// ==========================================
 
-      // =========================
-      // MULTIPLE COURSE
-      // =========================
-      if (courseType === "multiple") {
+function Paper({
+  type,
+  options,
+  busy,
+  setBusy,
+}) {
+  const [
+    courseName,
+    setCourseName,
+  ] = useState("");
 
-        const res =
-          await databases.listDocuments(
-            DATABASE_ID,
-            "student_admissions",
-            [
-              Query.equal(
-                "courseName",
-                courseName
-              )
-            ]
-          );
+  const [
+    version,
+    setVersion,
+  ] = useState("");
 
-        if (
-          res.documents.length > 0 &&
-          res.documents[0].subjects
-        ) {
+  const [
+    rows,
+    setRows,
+  ] = useState([]);
 
-          let subjectList = [];
+  const [
+    message,
+    setMessage,
+  ] = useState("");
 
-          if (
-            res.documents[0].subjects.includes(
-              "||"
-            )
-          ) {
-
-            subjectList =
-              res.documents[0].subjects
-                .split("||")
-                .map((s) => s.trim());
-
-          } else {
-
-            subjectList = [
-              res.documents[0].subjects
-            ];
-
-          }
-
-          setSubjects(subjectList);
-
-          if (subjectList.length > 0) {
-            setSelectedSubject(
-              subjectList[0]
-            );
-          }
-        }
-
-        return;
-      }
-
-      // =========================
-      // SEMESTER
-      // =========================
-      if (courseType === "semester") {
-
-        const courseRes =
-          await databases.listDocuments(
-            DATABASE_ID,
-            "semester_courses",
-            [
-              Query.equal(
-                "courseName",
-                courseName
-              )
-            ]
-          );
-
-        if (
-          courseRes.documents.length === 0
-        ) {
-          return;
-        }
-
-        const courseCode =
-          courseRes.documents[0]
-            .courseCode;
-
-        const semRes =
-          await databases.listDocuments(
-            DATABASE_ID,
-            "semester_subjects",
-            [
-              Query.equal(
-                "courseCode",
-                courseCode
-              ),
-
-              Query.equal(
-                "semesterNumber",
-                Number(semester)
-              )
-            ]
-          );
-
-        const uniqueSubjects = [
-          ...new Set(
-            semRes.documents.map(
-              (s) => s.subjectName
-            )
-          )
-        ];
-
-        setSubjects(uniqueSubjects);
-
-        if (uniqueSubjects.length > 0) {
-          setSelectedSubject(
-            uniqueSubjects[0]
-          );
-        }
-      }
-
-    } catch (err) {
-
-      console.log(err);
-
-    }
+  const fields = {
+    courseType: type,
+    courseName,
+    version,
   };
 
-  const handleUpload = async () => {
+  const button =
+    "rounded-xl bg-orange-400 px-5 py-3 font-semibold text-black transition-all hover:bg-orange-300 disabled:opacity-50";
 
-    if (!file) {
-      alert("Please Select Excel File");
-      return;
-    }
+  // ========================================
+  // CLEAR FORM
+  // ========================================
 
-    if (!courseName) {
-      alert("Please Enter Course Name");
-      return;
-    }
+  function clear() {
+    setRows([]);
 
-    if (!selectedSubject) {
-      alert("No Subject Found");
-      return;
-    }
+    setVersion("");
 
-    setLoading(true);
+    setMessage("");
+  }
+
+  // ========================================
+  // HANDLE REQUEST
+  // ========================================
+
+  async function run(callback) {
+    setBusy(true);
+
+    setMessage("");
 
     try {
+      await callback();
+    } catch (error) {
+      setMessage(
+        error.message
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ========================================
+  // DOWNLOAD EXCEL
+  // ========================================
+
+  function downloadExcel() {
+    const workbook =
+      XLSX.utils.book_new();
+
+    const example = [
+      {
+        Question:
+          "Which device is used for typing?",
+
+        Option1: "Mouse",
+
+        Option2: "Keyboard",
+
+        Option3: "Monitor",
+
+        Option4: "Printer",
+
+        Correct: "Keyboard",
+      },
+    ];
+
+    const sheet =
+      XLSX.utils.json_to_sheet(
+        rows.length
+          ? rows
+          : example
+      );
+
+    sheet["!cols"] = [
+      { wch: 60 },
+      { wch: 25 },
+      { wch: 25 },
+      { wch: 25 },
+      { wch: 25 },
+      { wch: 25 },
+    ];
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+
+      sheet,
+
+      "Questions"
+    );
+
+    XLSX.writeFile(
+      workbook,
+
+      "BNMI-Question-Paper.xlsx"
+    );
+  }
+
+  // ========================================
+  // LOAD EXISTING PAPER
+  // ========================================
+
+  function loadPaper() {
+    run(async () => {
+      const { paper } =
+        await staff(
+          "inspect",
+
+          fields
+        );
+
+      clear();
+
+      if (!paper) {
+        setMessage(
+          "No published paper found."
+        );
+
+        return;
+      }
+
+      setVersion(
+        paper.version
+      );
+
+      const questions =
+        paper.questions.map(
+          (question) => ({
+            Question:
+              question.text,
+
+            Option1:
+              question.options[0],
+
+            Option2:
+              question.options[1],
+
+            Option3:
+              question.options[2],
+
+            Option4:
+              question.options[3],
+
+            Correct:
+              question.options[
+                question.answer
+              ],
+          })
+        );
+
+      setRows(questions);
+
+      setMessage(
+        "Published paper loaded. Download it to edit and upload the replacement."
+      );
+    });
+  }
+
+  // ========================================
+  // IMPORT EXCEL
+  // ========================================
+
+  function importExcel(event) {
+    const file =
+      event.target.files[0];
+
+    event.target.value = "";
+
+    if (!file) return;
+
+    run(async () => {
+      setRows([]);
+
+      if (
+        file.size > 3000000
+      ) {
+        throw new Error(
+          "Maximum Excel file size is 3 MB."
+        );
+      }
 
       const data =
         await file.arrayBuffer();
@@ -241,305 +356,316 @@ export default function UploadOnlineExam() {
           workbook.SheetNames[0]
         ];
 
-      const jsonData =
-        XLSX.utils.sheet_to_json(sheet);
+      const questions =
+        XLSX.utils.sheet_to_json(
+          sheet,
 
-      for (let item of jsonData) {
-
-        if (!item.Question) continue;
-
-        await databases.createDocument(
-          DATABASE_ID,
-          COLLECTION_ID,
-          ID.unique(),
           {
-            question:
-              item.Question || "",
-
-            option1:
-              item.Option1 || "",
-
-            option2:
-              item.Option2 || "",
-
-            option3:
-              item.Option3 || "",
-
-            option4:
-              item.Option4 || "",
-
-            correctAnswer:
-              item.Correct || "",
-
-            // ✅ COURSE DETAILS
-            courseType,
-
-            courseName:
-              courseName
-                .toLowerCase()
-                .trim(),
-
-            subject:
-              selectedSubject
-                .toLowerCase()
-                .trim(),
-
-            semester:
-              courseType === "semester"
-                ? Number(semester)
-                : 0,
-
-            createdAt:
-              new Date().toISOString(),
-          },
-          [
-            Permission.read(Role.any()),
-            Permission.write(Role.any()),
-          ]
+            raw: false,
+          }
         );
-      }
 
-      alert(
-        "Questions Uploaded Successfully"
+      validate(questions);
+
+      setRows(questions);
+
+      setMessage(
+        "100 questions validated successfully."
+      );
+    });
+  }
+
+  // ========================================
+  // PUBLISH QUESTION PAPER
+  // ========================================
+
+  function publishPaper() {
+    const confirmed =
+      window.confirm(
+        "Publish this examination paper for " +
+          courseName +
+          "?"
       );
 
-      setFile(null);
+    if (!confirmed) return;
 
-    } catch (err) {
+    run(async () => {
+      const result =
+        await staff(
+          "publish",
 
-      console.log(err);
-      alert("Upload Failed");
+          {
+            ...fields,
 
-    }
+            rows,
+          }
+        );
 
-    setLoading(false);
-  };
+      setVersion(
+        result.version
+      );
+
+      setMessage(
+        "Question paper published successfully. Existing assigned examinations remain unchanged."
+      );
+    });
+  }
+
+  // ========================================
+  // WITHDRAW QUESTION PAPER
+  // ========================================
+
+  function withdrawPaper() {
+    const confirmed =
+      window.confirm(
+        "Withdraw this paper for new examinations?"
+      );
+
+    if (!confirmed) return;
+
+    run(async () => {
+      await staff(
+        "retire",
+
+        fields
+      );
+
+      clear();
+
+      setMessage(
+        "Question paper withdrawn."
+      );
+    });
+  }
 
   return (
+    <fieldset
+      disabled={busy}
+      className="space-y-6"
+    >
 
-    <div className="min-h-screen bg-black text-white p-6 flex justify-center items-center">
+      {/* COURSE */}
 
-      <div className="w-full max-w-3xl bg-[#121212] border border-gray-800 rounded-3xl p-8 shadow-2xl">
+      <div className="rounded-2xl bg-slate-900 p-6">
 
-        {/* HEADER */}
-        <div className="mb-8">
+        <label className="mb-3 block font-semibold">
+          Course Name
+        </label>
 
-          <h1 className="text-3xl font-bold text-orange-500 mb-2">
-            Upload Online Exam Questions
-          </h1>
+        <input
+          className="w-full rounded-xl border border-slate-700 bg-slate-800 p-4 outline-none focus:border-orange-400"
+          placeholder="Select or enter course name"
+          list="exam-courses"
+          value={courseName}
+          onChange={(event) => {
+            setCourseName(
+              event.target.value
+            );
 
-          <p className="text-gray-400">
-            Upload MCQ Questions Using Excel File
-          </p>
+            clear();
+          }}
+        />
 
-        </div>
+        <datalist id="exam-courses">
 
-        {/* COURSE TYPE */}
-        <div className="mb-5">
-
-          <label className="block mb-2 font-semibold">
-            Course Type
-          </label>
-
-          <select
-            value={courseType}
-            onChange={(e) =>
-              setCourseType(
-                e.target.value
+          {[
+            ...new Set(
+              options.map(
+                (item) =>
+                  item.courseName
               )
-            }
-            className="w-full bg-black border border-gray-700 px-4 py-3 rounded-xl outline-none focus:border-orange-500"
+            ),
+          ].map((name) => (
+            <option
+              key={name}
+              value={name}
+            />
+          ))}
+
+        </datalist>
+
+        <p className="mt-3 text-sm text-slate-400">
+          Select a course or enter its
+          exact admission name.
+        </p>
+      </div>
+
+      {/* PAPER ACTIONS */}
+
+      <div className="flex flex-wrap gap-3">
+
+        <button
+          className={button}
+          disabled={!courseName}
+          onClick={loadPaper}
+        >
+          Load Published Paper
+        </button>
+
+        <button
+          className={button}
+          onClick={downloadExcel}
+        >
+          {rows.length
+            ? "Export Excel"
+            : "Download Excel Example"}
+        </button>
+
+        {version && (
+          <button
+            className="rounded-xl bg-red-600 px-5 py-3 font-semibold"
+            onClick={withdrawPaper}
           >
-
-            <option value="single">
-              Single Course
-            </option>
-
-            <option value="multiple">
-              Multiple Course
-            </option>
-
-            <option value="beauty">
-              Beauty Course
-            </option>
-
-            <option value="semester">
-              Semester Course
-            </option>
-
-          </select>
-
-        </div>
-
-        {/* COURSE NAME */}
-        <div className="mb-5">
-
-          <label className="block mb-2 font-semibold">
-            Course Name
-          </label>
-
-          <input
-            type="text"
-            value={courseName}
-            onChange={(e) =>
-              setCourseName(
-                e.target.value
-              )
-            }
-            placeholder="Enter Course Name"
-            className="w-full bg-black border border-gray-700 px-4 py-3 rounded-xl outline-none focus:border-orange-500"
-          />
-
-        </div>
-
-        {/* SEMESTER */}
-        {courseType ===
-          "semester" && (
-
-          <div className="mb-5">
-
-            <label className="block mb-2 font-semibold">
-              Semester
-            </label>
-
-            <select
-              value={semester}
-              onChange={(e) =>
-                setSemester(
-                  e.target.value
-                )
-              }
-              className="w-full bg-black border border-gray-700 px-4 py-3 rounded-xl outline-none focus:border-orange-500"
-            >
-
-              {[1,2,3,4,5,6,7,8].map(
-                (sem) => (
-
-                  <option
-                    key={sem}
-                    value={sem}
-                  >
-                    Semester {sem}
-                  </option>
-
-                )
-              )}
-
-            </select>
-
-          </div>
-
+            Withdraw Paper
+          </button>
         )}
 
-        {/* SUBJECT AUTO LOAD */}
-        <div className="mb-6">
+      </div>
 
-          <label className="block mb-2 font-semibold">
-            Subject
-          </label>
+      {/* EXCEL FORMAT */}
 
-          <select
-            value={selectedSubject}
-            onChange={(e) =>
-              setSelectedSubject(
-                e.target.value
-              )
-            }
-            className="w-full bg-black border border-gray-700 px-4 py-3 rounded-xl outline-none focus:border-orange-500"
-          >
+      <div className="rounded-2xl bg-slate-900 p-6">
 
-            {subjects.length === 0 ? (
+        <h2 className="mb-4 text-xl font-bold">
+          Required Excel Columns
+        </h2>
 
-              <option>
-                No Subject Found
-              </option>
+        <div className="flex flex-wrap gap-3">
 
-            ) : (
-
-              subjects.map((sub, i) => (
-
-                <option
-                  key={i}
-                  value={sub}
-                >
-                  {sub}
-                </option>
-
-              ))
-
-            )}
-
-          </select>
+          {[
+            "Question",
+            "Option1",
+            "Option2",
+            "Option3",
+            "Option4",
+            "Correct",
+          ].map((column) => (
+            <span
+              key={column}
+              className="rounded-lg bg-slate-800 px-4 py-2 text-orange-300"
+            >
+              {column}
+            </span>
+          ))}
 
         </div>
 
-        {/* FILE */}
-        <div className="mb-8">
+        <p className="mt-5 text-sm text-slate-300">
+          Exactly 100 unique questions
+          are required. The Correct column
+          must contain the complete correct
+          option text.
+        </p>
 
-          <label className="block mb-2 font-semibold">
-            Upload Excel File
-          </label>
+      </div>
 
-          <div className="border-2 border-dashed border-gray-700 rounded-2xl p-8 bg-black text-center">
+      {/* FILE UPLOAD */}
 
-            <p className="text-gray-400 mb-4">
+      <div className="rounded-3xl border-2 border-dashed border-slate-700 bg-slate-900 p-8 text-center">
 
-              {file
-                ? file.name
-                : "Select Excel File (.xlsx)"}
+        <h2 className="mb-4 text-xl font-bold">
+          Upload Question Paper
+        </h2>
 
-            </p>
+        <input
+          type="file"
+          accept=".xlsx,.xls"
+          onChange={importExcel}
+          className="w-full rounded-xl bg-slate-800 p-4"
+        />
 
-            <input
-              type="file"
-              accept=".xlsx,.xls"
-              onChange={(e) =>
-                setFile(
-                  e.target.files[0]
-                )
-              }
-              className="text-sm"
-            />
+      </div>
 
-          </div>
+      {/* STATUS */}
 
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-slate-900 p-5">
 
-        {/* EXCEL FORMAT */}
-        <div className="bg-[#1a1a1a] border border-gray-800 rounded-2xl p-5 mb-8">
+        <div>
+          <p className="text-sm text-slate-400">
+            Total Questions
+          </p>
 
-          <h2 className="font-semibold text-orange-400 mb-3">
-            Excel Format
+          <h2 className="text-3xl font-bold text-orange-400">
+            {rows.length} / 100
           </h2>
-
-          <div className="text-sm text-gray-300 space-y-2">
-
-            <p>Question</p>
-            <p>Option1</p>
-            <p>Option2</p>
-            <p>Option3</p>
-            <p>Option4</p>
-            <p>Correct</p>
-
-          </div>
-
         </div>
 
-        {/* BUTTON */}
         <button
-          onClick={handleUpload}
-          disabled={loading}
-          className="w-full bg-orange-500 hover:bg-orange-600 transition-all duration-300 text-black font-bold py-4 rounded-2xl shadow-lg"
+          className={button}
+          disabled={
+            !courseName ||
+            rows.length !== 100
+          }
+          onClick={publishPaper}
         >
-
-          {loading
-            ? "Uploading Questions..."
-            : "Upload Questions"}
-
+          {busy
+            ? "Processing..."
+            : version
+              ? "Replace Question Paper"
+              : "Publish Question Paper"}
         </button>
 
       </div>
 
-    </div>
+      {message && (
+        <p
+          role="status"
+          className="rounded-xl bg-slate-800 p-5 text-orange-200"
+        >
+          {message}
+        </p>
+      )}
+
+      {/* QUESTION PREVIEW */}
+
+      {rows.map(
+        (row, index) => (
+          <div
+            key={index}
+            className="rounded-2xl border border-slate-800 bg-slate-900 p-5"
+          >
+            <h3 className="mb-4 font-semibold">
+              {index + 1}.{" "}
+              {row.Question}
+            </h3>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+
+              {[
+                row.Option1,
+                row.Option2,
+                row.Option3,
+                row.Option4,
+              ].map(
+                (option, optionIndex) => (
+                  <div
+                    key={optionIndex}
+                    className={
+                      String(option)
+                        .trim()
+                        .toLowerCase() ===
+                      String(row.Correct)
+                        .trim()
+                        .toLowerCase()
+                        ? "rounded-lg bg-emerald-500/20 p-3 text-emerald-300"
+                        : "rounded-lg bg-slate-800 p-3"
+                    }
+                  >
+                    {option}
+                  </div>
+                )
+              )}
+
+            </div>
+
+            <p className="mt-4 text-emerald-300">
+              Correct Answer —{" "}
+              {row.Correct}
+            </p>
+          </div>
+        )
+      )}
+
+    </fieldset>
   );
 }

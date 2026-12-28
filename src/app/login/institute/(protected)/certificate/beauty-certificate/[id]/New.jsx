@@ -6,7 +6,9 @@ import {
 } from "@/lib/enrollment.mjs";
 
 import { useEffect, useRef, useState } from "react";
-import { account, databases } from "@/lib/appwrite";
+import {
+  usePrintSource,
+} from "@/lib/bnmi-designs/PrintSource";
 import { Query } from "appwrite";
 import QRCode from "qrcode";
 import * as htmlToImage from "html-to-image";
@@ -195,6 +197,10 @@ async function embedImage(src) {
 export default function PrintCertificate({
   approvedRecord: cert,
 }) {
+  const {
+  databases,
+  account,
+} = usePrintSource();
   const printRef = useRef(null);
 
   const [student, setStudent] =

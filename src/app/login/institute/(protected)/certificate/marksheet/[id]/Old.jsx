@@ -3,7 +3,9 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useParams } from "next/navigation";
-import { databases, account } from "@/lib/appwrite";
+import {
+  usePrintSource,
+} from "@/lib/bnmi-designs/PrintSource";
 import { Query } from "appwrite";
 import * as htmlToImage from "html-to-image";
 
@@ -12,6 +14,12 @@ import QRCode from "qrcode";
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
 
 export default function PrintMarksheet({ approvedRecord }) {
+
+  const {
+  databases,
+  account,
+} = usePrintSource();
+
   const { id } = useParams();
 
   const [student, setStudent] = useState(null);

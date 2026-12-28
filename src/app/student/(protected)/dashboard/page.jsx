@@ -1,433 +1,725 @@
 "use client";
 
 import {
-  enrollmentNumber
+  useEffect,
+  useState,
+} from "react";
+
+import {
+  useRouter,
+} from "next/navigation";
+
+import {
+  enrollmentNumber,
 } from "@/lib/enrollment.mjs";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import QRCode from "qrcode";
+import {
+  GraduationCap,
+  UserRound,
+  BookOpen,
+  FileText,
+  ArrowRight,
+  Building2,
+  Wallet,
+  Gift,
+  Users,
+  ClipboardList,
+} from "lucide-react";
 
-export default function StudentDashboard() {
-  const router = useRouter();
-  const [student, setStudent] = useState(null);
-  const [certData, setCertData] = useState(null);
+// ==========================================
+// CALCULATE STUDENT AGE
+// ==========================================
 
-  useEffect(() => {
-    const data = localStorage.getItem("student");
-
-    if (!data) {
-      router.push("/student/login");
-    } else {
-      setStudent(JSON.parse(data));
-    }
-  }, []);
-  useEffect(() => {
-  const data = localStorage.getItem("student");
-
-  if (!data) {
-    router.push("/student/login");
-  } else {
-    const parsed = JSON.parse(data);
-    setStudent(parsed);
-
-    loadCertificate(parsed.$id); // 🔥 IMPORTANT
-  }
-}, []);
-
-const openCertificate = async (cert) => {
-  try {
-
-    const studentData = await databases.getDocument(
-      DATABASE_ID,
-      "student_admissions",
-      cert.studentId
-    );
-
-    const franchiseRes = await databases.listDocuments(
-      DATABASE_ID,
-      "franchise_approved",
-      [Query.equal("email", studentData.franchiseEmail)]
-    );
-
-    const franchiseData = franchiseRes.documents[0];
-
-    const certId = `CERT-${Date.now()}`;
-    const verifyUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/verify/${certId}`;
-    const qrCode = await QRCode.toDataURL(verifyUrl);
-
-    const data = {
-      studentName: studentData.studentName,
-      course: studentData.courseName,
-      grade: cert.grade,
-      instituteName: studentData.instituteName,
-      photoId: studentData.photoId,
-      franchiseSignature: franchiseData?.signature || "",
-      logo: franchiseData?.logo || "",
-      qrCode,
-      verifyUrl,
-      certificateId: certId
-    };
-
-    localStorage.setItem("certificateStudent", JSON.stringify(data));
-
-    window.open("/login/institute/certificate/print", "_blank");
-
-  } catch (err) {
-    console.log(err);
-    alert("Certificate error");
-  }
-};
- 
-const openMarksheet = async (cert) => {
-  try {
-
-    const studentData = await databases.getDocument(
-      DATABASE_ID,
-      "student_admissions",
-      cert.studentId
-    );
-
-    const franchiseRes = await databases.listDocuments(
-      DATABASE_ID,
-      "franchise_approved",
-      [Query.equal("email", studentData.franchiseEmail)]
-    );
-
-    const franchiseData = franchiseRes.documents[0];
-
-    const data = {
-      studentName: studentData.studentName,
-      fatherName: studentData.fatherName,
-      course: studentData.courseName,
-      instituteName: studentData.instituteName,
-      studentId: cert.studentId,
-      marksArray: cert.marksArray || [],
-      grade: cert.grade,
-      marksheetNo: cert.$id,
-      franchiseSignature: franchiseData?.signature || "",
-      logo: franchiseData?.logo || ""
-    };
-
-    localStorage.setItem("marksheetStudent", JSON.stringify(data));
-
-    window.open("/login/institute/certificate/marksheet", "_blank");
-
-  } catch (err) {
-    console.log(err);
-    alert("Marksheet error");
-  }
-};
-const calculateAge = (dob) => {
+function calculateAge(dob) {
   if (!dob) return "-";
 
   const birth = new Date(dob);
+
+  if (Number.isNaN(birth.getTime())) {
+    return "-";
+  }
+
   const today = new Date();
 
-  let age = today.getFullYear() - birth.getFullYear();
-  const m = today.getMonth() - birth.getMonth();
+  let age =
+    today.getFullYear() -
+    birth.getFullYear();
 
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+  const month =
+    today.getMonth() -
+    birth.getMonth();
+
+  if (
+    month < 0 ||
+    (
+      month === 0 &&
+      today.getDate() < birth.getDate()
+    )
+  ) {
     age--;
   }
 
-  return age;
-};
+  return age >= 0 ? age : "-";
+}
 
-const loadCertificate = async (student) => {
-  try {
-    const res = await databases.listDocuments(
-      DATABASE_ID,
-      "certificates",
-      [
-        Query.equal("studentId", student.$id),
-        Query.equal("status", "approved")
-      ]
-    );
+// ==========================================
+// STUDENT INFORMATION FIELD
+// ==========================================
 
-    console.log("STUDENT CERT:", res.documents);
-
-    if (res.documents.length > 0) {
-      setCertData(res.documents[0]);
-    }
-
-  } catch (err) {
-    console.log(err);
-  }
-};
-
-useEffect(() => {
-  const data = localStorage.getItem("student");
-
-  if (!data) {
-    router.push("/student/login");
-  } else {
-    const parsed = JSON.parse(data);
-    setStudent(parsed);
-
-    loadCertificate(parsed); // 🔥 PASS FULL STUDENT
-  }
-}, []);
-
-
- if (!student) return null;
+function InfoField({
+  label,
+  value,
+  className = "",
+}) {
   return (
-    <div className="space-y-6">
+    <div className={className}>
 
-      {/* HEADER */}
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-800">
-          Welcome, {student.studentName}
-        </h1>
-        <p className="text-gray-500 text-sm">
-          Manage your courses, results and progress
+      <p className="text-sm text-gray-500 mb-1">
+        {label}
+      </p>
+
+      <p className="font-medium text-gray-900 break-words">
+        {value ?? "-"}
+      </p>
+
+    </div>
+  );
+}
+
+// ==========================================
+// STUDENT DASHBOARD
+// ==========================================
+
+export default function StudentDashboard() {
+  const router = useRouter();
+
+  const [student, setStudent] =
+    useState(null);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  // ========================================
+  // LOAD LOGGED-IN STUDENT
+  // ========================================
+
+  useEffect(() => {
+    try {
+      const data =
+        localStorage.getItem("student");
+
+      if (!data) {
+        router.replace("/student/login");
+        return;
+      }
+
+      const parsedStudent =
+        JSON.parse(data);
+
+      if (
+        !parsedStudent ||
+        typeof parsedStudent !== "object" ||
+        !parsedStudent.$id
+      ) {
+        localStorage.removeItem("student");
+
+        router.replace("/student/login");
+
+        return;
+      }
+
+      setStudent(parsedStudent);
+
+    } catch {
+      router.replace("/student/login");
+
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  // ========================================
+  // LOADING SCREEN
+  // ========================================
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center">
+
+        <div className="h-12 w-12 animate-spin rounded-full border-4 border-orange-200 border-t-orange-500" />
+
+        <p className="mt-4 text-sm text-gray-500">
+          Loading student dashboard...
         </p>
+
+      </div>
+    );
+  }
+
+  if (!student) {
+    return null;
+  }
+
+  // ========================================
+  // ENROLLMENT NUMBER
+  // ========================================
+
+  let enrollment = "-";
+
+  try {
+    enrollment =
+      enrollmentNumber(student.$id) || "-";
+  } catch {
+    enrollment = "-";
+  }
+
+  // ========================================
+  // FORMAT SUBJECTS
+  // ========================================
+
+  const studentSubjects =
+    Array.isArray(student.subjects)
+
+      ? student.subjects.join(", ")
+
+      : String(student.subjects || "")
+          .split("||")
+          .map((subject) => subject.trim())
+          .filter(Boolean)
+          .join(", ");
+
+  // ========================================
+  // USER INTERFACE
+  // ========================================
+
+  return (
+    <div className="space-y-6 pb-10">
+
+      {/* ====================================
+          WELCOME HEADER
+      ==================================== */}
+
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 p-6 text-white shadow-lg md:p-8">
+
+        <div className="absolute -right-14 -top-14 h-52 w-52 rounded-full bg-orange-500/15 blur-3xl" />
+
+        <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+
+          <div>
+
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-orange-400">
+              Student Dashboard
+            </p>
+
+            <h1 className="text-2xl font-bold md:text-3xl">
+              Welcome, {student.studentName || "Student"}
+            </h1>
+
+            <p className="mt-2 text-sm text-slate-300">
+              Manage your courses, examinations,
+              results and documents.
+            </p>
+
+            <div className="mt-5 inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/10 px-3 py-2">
+
+              <GraduationCap
+                size={18}
+                className="text-orange-400"
+              />
+
+              <span className="break-all text-sm">
+                {enrollment}
+              </span>
+
+            </div>
+
+          </div>
+
+          <div className="hidden rounded-2xl bg-white/10 p-6 md:block">
+
+            <GraduationCap
+              size={70}
+              className="text-orange-400"
+            />
+
+          </div>
+
+        </div>
+
       </div>
 
-      8638609354
+      {/* ====================================
+          QUICK ACCESS
+      ==================================== */}
 
-      {/* TOP GRID */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
 
-        {/* REFER CARD */}
-        <div className="bg-white border rounded-xl p-5 shadow-sm">
-          <h2 className="font-medium text-gray-700 mb-2">
-            Refer & Earn
+        {/* MY COURSES */}
+
+        <button
+          type="button"
+
+          onClick={() =>
+            router.push("/student/my-courses")
+          }
+
+          className="group rounded-2xl border border-gray-200 bg-white p-5 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg"
+        >
+
+          <div className="mb-4 flex items-center justify-between">
+
+            <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
+
+              <BookOpen size={25} />
+
+            </div>
+
+            <ArrowRight
+              size={20}
+              className="text-gray-400 transition-transform group-hover:translate-x-1"
+            />
+
+          </div>
+
+          <h2 className="font-semibold text-gray-900">
+            My Courses
           </h2>
-          <p className="text-sm text-gray-500 mb-4">
-            Invite your friends and earn rewards.
+
+          <p className="mt-1 text-sm text-gray-500">
+            Continue your learning
           </p>
 
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">
-              Code: MS905IT7
-            </span>
+        </button>
 
-            <button className="bg-gray-900 text-white px-3 py-1 rounded-md text-sm">
-              Share
-            </button>
+        {/* ONLINE EXAMINATION */}
+
+        <button
+          type="button"
+
+          onClick={() =>
+            router.push("/student/exam")
+          }
+
+          className="group rounded-2xl border border-gray-200 bg-white p-5 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-orange-300 hover:shadow-lg"
+        >
+
+          <div className="mb-4 flex items-center justify-between">
+
+            <div className="rounded-xl bg-orange-100 p-3 text-orange-600">
+
+              <ClipboardList size={25} />
+
+            </div>
+
+            <ArrowRight
+              size={20}
+              className="text-gray-400 transition-transform group-hover:translate-x-1"
+            />
+
           </div>
+
+          <h2 className="font-semibold text-gray-900">
+            Examination & Results
+          </h2>
+
+          <p className="mt-1 text-sm text-gray-500">
+            Attend exams and check results
+          </p>
+
+        </button>
+
+        {/* EXPLORE COURSES */}
+
+        <button
+          type="button"
+
+          onClick={() =>
+            router.push("/student/explore-courses")
+          }
+
+          className="group rounded-2xl border border-gray-200 bg-white p-5 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-purple-300 hover:shadow-lg"
+        >
+
+          <div className="mb-4 flex items-center justify-between">
+
+            <div className="rounded-xl bg-purple-100 p-3 text-purple-600">
+
+              <GraduationCap size={25} />
+
+            </div>
+
+            <ArrowRight
+              size={20}
+              className="text-gray-400 transition-transform group-hover:translate-x-1"
+            />
+
+          </div>
+
+          <h2 className="font-semibold text-gray-900">
+            Explore Courses
+          </h2>
+
+          <p className="mt-1 text-sm text-gray-500">
+            Discover more courses
+          </p>
+
+        </button>
+
+      </div>
+
+      {/* ====================================
+          STUDENT INFORMATION
+      ==================================== */}
+
+      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+
+        <div className="mb-6 flex items-center gap-3 border-b border-gray-100 pb-4">
+
+          <div className="rounded-xl bg-orange-100 p-3 text-orange-600">
+
+            <UserRound size={24} />
+
+          </div>
+
+          <div>
+
+            <h2 className="text-lg font-bold text-gray-900">
+              Student Information
+            </h2>
+
+            <p className="text-sm text-gray-500">
+              Your admission and personal details
+            </p>
+
+          </div>
+
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 text-sm sm:grid-cols-2 lg:grid-cols-3">
+
+          <InfoField
+            label="Student Name"
+            value={student.studentName || "-"}
+          />
+
+          <InfoField
+            label="Father Name"
+            value={student.fatherName || "-"}
+          />
+
+          <InfoField
+            label="Mother Name"
+            value={student.motherName || "-"}
+          />
+
+          {/* ENROLLMENT NUMBER */}
+
+          <div>
+
+            <p className="mb-1 text-sm text-gray-500">
+              Enrollment Number
+            </p>
+
+            <p className="break-all font-semibold text-blue-600">
+              {enrollment}
+            </p>
+
+          </div>
+
+          <InfoField
+            label="Roll Number"
+            value={student.rollNumber || "-"}
+          />
+
+          <InfoField
+            label="Age"
+            value={calculateAge(student.dob)}
+          />
+
+          <InfoField
+            label="Mobile Number"
+            value={student.mobile || "-"}
+          />
+
+          <InfoField
+            label="Institute Name"
+            value={student.instituteName || "-"}
+            className="lg:col-span-2"
+          />
+
+          <InfoField
+            label="Address"
+            value={student.address || "-"}
+            className="sm:col-span-2 lg:col-span-3"
+          />
+
+        </div>
+
+      </div>
+
+      {/* ====================================
+          COURSE AND EXAMINATION
+      ==================================== */}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+
+        {/* COURSE INFORMATION */}
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+
+          <div className="mb-5 flex items-center gap-3">
+
+            <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
+
+              <BookOpen size={24} />
+
+            </div>
+
+            <h2 className="text-lg font-bold text-gray-900">
+              Course Information
+            </h2>
+
+          </div>
+
+          <div className="space-y-5">
+
+            <InfoField
+              label="Course Name"
+              value={student.courseName || "-"}
+            />
+
+            <InfoField
+              label="Course Code"
+              value={student.courseCode || "-"}
+            />
+
+            <InfoField
+              label="Course Type"
+              value={
+                student.courseType
+                  ? student.courseType.toUpperCase()
+                  : "-"
+              }
+            />
+
+            <InfoField
+              label="Subjects"
+              value={studentSubjects || "-"}
+            />
+
+            <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-4">
+
+              <Building2
+                size={20}
+                className="mt-1 shrink-0 text-gray-500"
+              />
+
+              <div>
+
+                <p className="text-xs text-gray-500">
+                  Registered Institute
+                </p>
+
+                <p className="mt-1 text-sm font-medium text-gray-900">
+                  {student.instituteName || "-"}
+                </p>
+
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        {/* EXAMINATION AND DOCUMENTS */}
+
+        <div className="rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50 to-white p-6 shadow-sm">
+
+          <div className="mb-5 flex items-center gap-3">
+
+            <div className="rounded-xl bg-orange-500 p-3 text-white">
+
+              <FileText size={24} />
+
+            </div>
+
+            <h2 className="text-lg font-bold text-gray-900">
+              Examination & Documents
+            </h2>
+
+          </div>
+
+          <p className="mb-6 text-sm leading-6 text-gray-600">
+            Access your examination, view your
+            results and download your approved
+            certificate and marksheet.
+          </p>
+
+          <div className="space-y-3">
+
+            <div className="flex items-center gap-3 rounded-xl border border-orange-100 bg-white p-4">
+
+              <ClipboardList
+                size={20}
+                className="text-orange-500"
+              />
+
+              <span className="text-sm font-medium text-gray-700">
+                Online Examination
+              </span>
+
+            </div>
+
+            <div className="flex items-center gap-3 rounded-xl border border-orange-100 bg-white p-4">
+
+              <FileText
+                size={20}
+                className="text-green-600"
+              />
+
+              <span className="text-sm font-medium text-gray-700">
+                Examination Results
+              </span>
+
+            </div>
+
+            <div className="flex items-center gap-3 rounded-xl border border-orange-100 bg-white p-4">
+
+              <GraduationCap
+                size={20}
+                className="text-blue-600"
+              />
+
+              <span className="text-sm font-medium text-gray-700">
+                Certificate & Marksheet
+              </span>
+
+            </div>
+
+          </div>
+
+          <button
+            type="button"
+
+            onClick={() =>
+              router.push("/student/exam")
+            }
+
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 px-5 py-3 font-semibold text-white shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
+          >
+
+            Open Examination Portal
+
+            <ArrowRight size={20} />
+
+          </button>
+
+          <p className="mt-4 text-center text-xs leading-5 text-gray-500">
+            Certificates and marksheets are
+            available after final approval from
+            BNMI administration.
+          </p>
+
+        </div>
+
+      </div>
+
+      {/* ====================================
+          FEE INFORMATION
+      ==================================== */}
+
+      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+
+        <div className="mb-4 flex items-center gap-3">
+
+          <div className="rounded-xl bg-green-100 p-3 text-green-600">
+
+            <Wallet size={24} />
+
+          </div>
+
+          <h2 className="text-lg font-bold text-gray-900">
+            Fee Summary
+          </h2>
+
+        </div>
+
+        <div className="rounded-xl bg-gray-50 p-5">
+
+          <p className="text-sm leading-6 text-gray-600">
+            Please contact your registered institute
+            for payment history, installment details
+            and outstanding fees.
+          </p>
+
+        </div>
+
+      </div>
+
+      {/* ====================================
+          WALLET AND REFERRALS
+      ==================================== */}
+
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+
+        {/* REFER AND EARN */}
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+
+          <Gift
+            size={25}
+            className="mb-3 text-purple-600"
+          />
+
+          <h2 className="font-semibold text-gray-800">
+            Refer & Earn
+          </h2>
+
+          <p className="mt-2 text-sm text-gray-500">
+            Coming soon
+          </p>
+
         </div>
 
         {/* WALLET */}
-        <div className="bg-white border rounded-xl p-5 shadow-sm">
-          <h2 className="text-gray-600 text-sm mb-2">
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+
+          <Wallet
+            size={25}
+            className="mb-3 text-green-600"
+          />
+
+          <h2 className="font-semibold text-gray-800">
             Wallet Balance
           </h2>
-          <h1 className="text-2xl font-semibold mb-3">
-            ₹0.00
-          </h1>
 
-          <button className="bg-black text-white px-4 py-2 rounded-md text-sm">
-            Recharge
-          </button>
+          <p className="mt-2 text-sm text-gray-500">
+            Coming soon
+          </p>
+
         </div>
 
-        {/* REFERRAL AMOUNT */}
-        <div className="bg-white border rounded-xl p-5 shadow-sm">
-          <h2 className="text-gray-600 text-sm mb-2">
+        {/* REFERRAL EARNINGS */}
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+
+          <Users
+            size={25}
+            className="mb-3 text-blue-600"
+          />
+
+          <h2 className="font-semibold text-gray-800">
             Referral Earnings
           </h2>
-          <h1 className="text-2xl font-semibold mb-3">
-            ₹0.00
-          </h1>
 
-          <button className="border px-4 py-2 rounded-md text-sm">
-            View History
-          </button>
-        </div>
-
-      </div>
-
-      {/* 🔷 STUDENT PROFILE CARD */}
-<div className="bg-white border rounded-xl p-6 shadow-sm">
-
-  <h2 className="text-lg font-semibold mb-4">
-    Student Information
-  </h2>
-
-  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-
-    <div>
-      <p className="text-gray-500">Student Name</p>
-      <p className="font-medium">{student.studentName}</p>
-    </div>
-
-    <div>
-      <p className="text-gray-500">Father Name</p>
-      <p className="font-medium">{student.fatherName || "-"}</p>
-    </div>
-
-    <div>
-      <p className="text-gray-500">Mother Name</p>
-      <p className="font-medium">{student.motherName || "-"}</p>
-    </div>
-
-   {/* ENROLLMENT NUMBER */}
-
-<div>
-
-  <p className="text-gray-500">
-    Enrollment Number
-  </p>
-
-  <p className="font-medium break-all">
-
-    {enrollmentNumber(student.$id)}
-
-  </p>
-
-</div>
-
-{/* ROLL NUMBER */}
-
-<div>
-
-  <p className="text-gray-500">
-    Roll Number
-  </p>
-
-  <p className="font-medium">
-    {student.rollNumber || "-"}
-  </p>
-
-</div>
-
-    <div>
-      <p className="text-gray-500">Age</p>
-      <p className="font-medium">{calculateAge(student.dob)}</p>
-    </div>
-
-    <div>
-      <p className="text-gray-500">Mobile</p>
-      <p className="font-medium">{student.mobile}</p>
-    </div>
-
-    <div className="md:col-span-2">
-      <p className="text-gray-500">Address</p>
-      <p className="font-medium">{student.address || "-"}</p>
-    </div>
-
-    <div>
-      <p className="text-gray-500">Institute</p>
-      <p className="font-medium">
-        {student.instituteName || "-"}
-      </p>
-    </div>
-
-    <div className="md:col-span-3">
-      <p className="text-gray-500">Subjects</p>
-      <p className="font-medium">
-        {student.subjects || "-"}
-      </p>
-    </div>
-
-  </div>
-</div>
-
-      {/* COURSES */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-        {/* COURSE CARD */}
-        <div className="bg-white border rounded-xl p-5 shadow-sm">
-          <h2 className="font-medium text-gray-800 mb-2">
-            {student.courseName}
-          </h2>
-
-          <p className="text-sm text-gray-500 mb-2">
-            Joined: 24 April 2026
+          <p className="mt-2 text-sm text-gray-500">
+            Coming soon
           </p>
 
-          <p className="text-sm text-red-500 mb-4">
-            Exam Status: Appeared
-          </p>
-
-       <div className="flex gap-3 mb-4">
-
-  {certData ? (
-    <>
-      <button
-        onClick={() => openCertificate(certData)}
-        className="bg-black text-white px-4 py-2 rounded-md text-sm"
-      >
-        Certificate
-      </button>
-
-      <button
-        onClick={() => openMarksheet(certData)}
-        className="border px-4 py-2 rounded-md text-sm"
-      >
-        Marksheet
-      </button>
-    </>
-  ) : (
-    <span className="text-gray-400 text-sm">
-      Certificate not available yet
-    </span>
-  )}
-
-</div>
-
-          <button className="w-full border py-2 rounded-md text-sm">
-            Course Info
-          </button>
         </div>
 
-        {/* INSTALLMENT TABLE */}
-        <div className="bg-white border rounded-xl p-5 shadow-sm">
-          <h2 className="font-medium text-gray-800 mb-4">
-            Installments
-          </h2>
-
-          <table className="w-full text-sm">
-            <thead className="text-gray-500 border-b">
-              <tr>
-                <th className="text-left py-2">#</th>
-                <th className="text-left py-2">Installment</th>
-                <th className="text-left py-2">Amount</th>
-                <th className="text-left py-2">Date</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              <tr className="border-b">
-                <td className="py-2">1</td>
-                <td>1st</td>
-                <td>₹500</td>
-                <td>2026-10-05</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <p className="text-xs text-gray-500 mt-3">
-            Contact support for practical exam details.
-          </p>
-        </div>
-
-      </div>
-
-      {/* FEES */}
-      <div className="bg-white border rounded-xl p-5 shadow-sm">
-        <h2 className="font-medium text-gray-800 mb-4">
-          Fee Summary
-        </h2>
-
-        <div className="grid grid-cols-3 gap-4 text-sm">
-          <div>
-            <p className="text-gray-500">Paid</p>
-            <p className="font-medium">₹1000</p>
-          </div>
-
-          <div>
-            <p className="text-gray-500">Balance</p>
-            <p className="font-medium">₹4000</p>
-          </div>
-
-          <div>
-            <p className="text-gray-500">Total</p>
-            <p className="font-medium">₹5000</p>
-          </div>
-        </div>
       </div>
 
     </div>

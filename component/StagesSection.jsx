@@ -1,384 +1,374 @@
-
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { databases } from "@/lib/appwrite";
-import { Query } from "appwrite";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { motion } from "framer-motion";
 import {
-  FiArrowUpRight,
-  FiCheckCircle,
-} from "react-icons/fi";
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
-gsap.registerPlugin(ScrollTrigger);
+import {
+  motion,
+  useInView,
+  useReducedMotion,
+} from "framer-motion";
 
-const DATABASE_ID =
-  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+import {
+  Building2,
+  BookOpen,
+  GraduationCap,
+  Star,
+} from "lucide-react";
 
-const COLLECTION_ID = "website";
+// ==========================================
+// STATISTICS DATA
+// ==========================================
 
-export default function StagesSection() {
-  const [data, setData] = useState(null);
+const stats = [
+  {
+    number: 7687,
+    label: "Institutes",
+    icon: Building2,
+    gradient: "from-violet-500 to-purple-600",
+  },
 
-  const sectionRef = useRef(null);
+  {
+    number: 1235,
+    label: "Courses",
+    icon: BookOpen,
+    gradient: "from-blue-500 to-cyan-500",
+  },
+
+  {
+    number: 151053,
+    label: "Students",
+    icon: GraduationCap,
+    gradient: "from-pink-500 to-rose-500",
+  },
+
+  {
+    number: 19728,
+    label: "Reviews",
+    icon: Star,
+    gradient: "from-amber-400 to-orange-500",
+  },
+];
+
+// ==========================================
+// ANIMATED NUMBER COUNTER
+// ==========================================
+
+function AnimatedCounter({
+  number,
+  duration = 2500,
+}) {
+  const ref = useRef(null);
+
+  const [count, setCount] = useState(0);
+
+  const reducedMotion = useReducedMotion();
+
+  const isInView = useInView(ref, {
+    once: true,
+    amount: 0.3,
+  });
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        if (!databases || !DATABASE_ID) return;
+    if (!isInView || reducedMotion) {
+      return;
+    }
 
-        const res = await databases.listDocuments(
-          DATABASE_ID,
-          COLLECTION_ID,
-          [Query.limit(1)]
-        );
+    let animationFrame;
+    let startTime = null;
 
-        if (res.documents.length) {
-          setData(res.documents[0]);
-        }
-      } catch (error) {
-        console.error(
-          "Stages load failed:",
-          error
-        );
+    function animate(timestamp) {
+      if (startTime === null) {
+        startTime = timestamp;
       }
+
+      const elapsed =
+        timestamp - startTime;
+
+      const progress = Math.min(
+        elapsed / duration,
+        1
+      );
+
+      // Smooth ease-out animation
+
+      const easedProgress =
+        1 - Math.pow(1 - progress, 3);
+
+      const currentValue = Math.round(
+        number * easedProgress
+      );
+
+      setCount(currentValue);
+
+      if (progress < 1) {
+        animationFrame =
+          requestAnimationFrame(animate);
+      }
+    }
+
+    animationFrame =
+      requestAnimationFrame(animate);
+
+    // Stop animation when leaving the page.
+
+    return () => {
+      cancelAnimationFrame(animationFrame);
     };
 
-    fetchData();
-  }, []);
-
-  /* ================= GSAP ================= */
-  useEffect(() => {
-    if (!sectionRef.current) return;
-
-    gsap.fromTo(
-      sectionRef.current.children,
-      {
-        opacity: 0,
-        y: 100,
-      },
-      {
-        opacity: 1,
-        y: 0,
-        duration: 1.4,
-        stagger: 0.25,
-        ease: "power4.out",
-        scrollTrigger: {
-          trigger: sectionRef.current,
-          start: "top 80%",
-        },
-      }
-    );
-  }, [data]);
-
-  if (!data) return null;
+  }, [
+    isInView,
+    number,
+    duration,
+    reducedMotion,
+  ]);
 
   return (
-    <section className="relative min-h-screen overflow-hidden bg-[#f8fafc] py-20">
+    <span ref={ref}>
+      {(reducedMotion ? number : count)
+        .toLocaleString("en-IN")}
+    </span>
+  );
+}
 
-      {/* BG */}
-      <div className="absolute inset-0 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] bg-[size:18px_18px] opacity-30" />
+// ==========================================
+// MAIN STATISTICS SECTION
+// ==========================================
 
-      <div className="absolute -top-20 left-0 h-[500px] w-[500px] rounded-full bg-blue-200/40 blur-[140px]" />
+export default function StatsSection() {
+  const reducedMotion = useReducedMotion();
 
-      <div className="absolute bottom-0 right-0 h-[500px] w-[500px] rounded-full bg-purple-200/40 blur-[140px]" />
+  return (
+    <section className="relative overflow-hidden bg-[#080d20] py-20 md:py-28">
+
+      {/* BACKGROUND GLOW */}
 
       <div
-        ref={sectionRef}
         className="
-          relative
-          mx-auto
-          grid
-          min-h-screen
-          max-w-[1800px]
-          grid-cols-1
-          items-center
-          gap-16
-          px-6
-          lg:grid-cols-[1.1fr_1fr]
+          pointer-events-none
+          absolute
+          left-1/2
+          top-1/2
+          h-[500px]
+          w-[800px]
+          -translate-x-1/2
+          -translate-y-1/2
+          rounded-full
+          bg-violet-600/15
+          blur-[140px]
         "
-      >
+      />
 
-        {/* ================= IMAGE SIDE ================= */}
-        <div className="relative flex min-h-screen flex-col items-center justify-center gap-8 py-10">
+      {/* BACKGROUND GRID */}
 
-          {/* GLOW */}
-          <div className="absolute left-10 top-1/2 h-[650px] w-[650px] -translate-y-1/2 rounded-full bg-gradient-to-r from-blue-400/20 to-purple-400/20 blur-[140px]" />
+      <div
+        className="
+          pointer-events-none
+          absolute
+          inset-0
+          opacity-[0.045]
+        "
+        style={{
+          backgroundImage:
+            "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
 
-          {/* IMAGE 1 */}
-          <motion.div
-            whileHover={{
-              y: -8,
-              scale: 1.02,
-            }}
-            transition={{
-              duration: 0.4,
-            }}
-            className="
-              relative
-              z-30
-              w-full
-              max-w-[680px]
-              overflow-hidden
-              rounded-[42px]
-              border
-              border-white/40
-              bg-white/30
-              shadow-[0_30px_120px_rgba(0,0,0,0.18)]
-              backdrop-blur-2xl
-            "
-          >
-            <img
-              src={data.aboutImageTop}
-              className="
-                h-[260px]
-                w-full
-                object-cover
-              "
-            />
+          backgroundSize: "45px 45px",
+        }}
+      />
 
-            <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
-          </motion.div>
+      <div className="relative mx-auto max-w-[1400px] px-5 md:px-10">
 
-          {/* IMAGE 2 */}
-          <motion.div
-            whileHover={{
-              y: -8,
-              scale: 1.02,
-            }}
-            transition={{
-              duration: 0.4,
-            }}
-            className="
-              relative
-              z-30
-              w-full
-              max-w-[680px]
-              overflow-hidden
-              rounded-[42px]
-              border
-              border-white/40
-              bg-white/30
-              shadow-[0_30px_120px_rgba(0,0,0,0.18)]
-              backdrop-blur-2xl
-            "
-          >
-            <img
-              src={data.aboutImageCenter}
-              className="
-                h-[260px]
-                w-full
-                object-cover
-              "
-            />
+        {/* SECTION HEADING */}
 
-            <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
-          </motion.div>
+        <motion.div
+          initial={
+            reducedMotion
+              ? false
+              : {
+                  opacity: 0,
+                  y: 25,
+                }
+          }
 
-          {/* IMAGE 3 */}
-          <motion.div
-            whileHover={{
-              y: -8,
-              scale: 1.02,
-            }}
-            transition={{
-              duration: 0.4,
-            }}
-            className="
-              relative
-              z-30
-              w-full
-              max-w-[680px]
-              overflow-hidden
-              rounded-[42px]
-              border
-              border-white/40
-              bg-white/30
-              shadow-[0_30px_120px_rgba(0,0,0,0.18)]
-              backdrop-blur-2xl
-            "
-          >
-            <img
-              src={data.aboutImageBottom}
-              className="
-                h-[260px]
-                w-full
-                object-cover
-              "
-            />
+          whileInView={{
+            opacity: 1,
+            y: 0,
+          }}
 
-            <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
-          </motion.div>
+          viewport={{
+            once: true,
+          }}
 
-          {/* FLOATING CARD */}
-          {/* <motion.div
-            initial={{
-              opacity: 0,
-              y: 40,
-            }}
-            whileInView={{
-              opacity: 1,
-              y: 0,
-            }}
-            transition={{
-              duration: 0.8,
-            }}
-            className="
-              absolute
-              bottom-15
-              right-0
-              z-40
-              rounded-[32px]
-              border
-              border-white/30
-              bg-white/75
-              px-8
-              py-6
-              shadow-[0_10px_60px_rgba(0,0,0,0.1)]
-              backdrop-blur-2xl
-            "
-          >
-            <p className="text-sm font-medium text-gray-600">
-              Trusted by Students
-            </p>
-
-            <h3 className="mt-1 text-6xl font-black text-black">
-              10K+
-            </h3>
-
-            <div className="mt-2 flex items-center gap-2 text-sm text-green-600">
-              <FiCheckCircle />
-              Growing Every Day
-            </div>
-          </motion.div> */}
-        </div>
-
-        {/* ================= CONTENT ================= */}
-        <div className="flex min-h-screen flex-col justify-center">
-
-          {/* TAG */}
-          <div
-            className="
-              mb-5
-              inline-flex
-              w-fit
-              items-center
-              gap-2
-              rounded-full
-              border
-              border-blue-200
-              bg-blue-50
-              px-5
-              py-2
-              text-sm
-              font-semibold
-              uppercase
-              tracking-[0.25em]
-              text-blue-600
-            "
-          >
-            ABOUT US
-          </div>
-
-          {/* TITLE */}
-          <h2
-            className="
-              mb-8
-              max-w-4xl
-              text-7xl
-              font-black
-              leading-[0.95]
-              tracking-tight
-              text-[#0f172a]
-            "
-          >
-          </h2>
-
-          {/* DESC */}
+          className="mb-14 text-center"
+        >
           <p
             className="
-              mb-14
-              max-w-5xl
-              text-xl
-              leading-[2]
-              text-gray-600
+              mb-4
+              text-xs
+              font-bold
+              uppercase
+              tracking-[0.28em]
+              text-violet-400
             "
           >
-            {data.aboutDescription}
+            BNMI in numbers
           </p>
 
-          {/* MISSION */}
-          <motion.div
-            whileHover={{
-              y: -5,
-            }}
+          <h2
             className="
-              group
-              relative
-              mb-8
-              w-full
-              overflow-hidden
-              rounded-[40px]
-              border
-              border-white/40
-              bg-white/70
-              p-10
-              shadow-[0_10px_60px_rgba(0,0,0,0.08)]
-              backdrop-blur-2xl
-              transition
+              text-4xl
+              font-black
+              tracking-tight
+              text-white
+              md:text-5xl
             "
           >
+            Our growing community
+          </h2>
+        </motion.div>
 
-            <div className="absolute right-6 top-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-black text-white transition group-hover:rotate-45">
-              <FiArrowUpRight size={22} />
-            </div>
+        {/* STATISTICS CARDS */}
 
-            <h3 className="mb-5 text-4xl font-black text-[#0f172a]">
-              {data.missionTitle}
-            </h3>
+        <div className="grid grid-cols-2 gap-3 md:gap-6 lg:grid-cols-4">
 
-            <p className="max-w-6xl text-lg leading-[2] text-gray-600">
-              {data.missionContent}
-            </p>
-          </motion.div>
+          {stats.map((item, index) => {
+            const Icon = item.icon;
 
-          {/* VISION */}
-          <motion.div
-            whileHover={{
-              y: -5,
-            }}
-            className="
-              group
-              relative
-              w-full
-              overflow-hidden
-              rounded-[40px]
-              border
-              border-white/40
-              bg-white/70
-              p-10
-              shadow-[0_10px_60px_rgba(0,0,0,0.08)]
-              backdrop-blur-2xl
-              transition
-            "
-          >
+            return (
+              <motion.div
+                key={item.label}
 
-            <div className="absolute right-6 top-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-black text-white transition group-hover:rotate-45">
-              <FiArrowUpRight size={22} />
-            </div>
+                initial={
+                  reducedMotion
+                    ? false
+                    : {
+                        opacity: 0,
+                        y: 45,
+                      }
+                }
 
-            <h3 className="mb-5 text-4xl font-black text-[#0f172a]">
-              {data.visionTitle}
-            </h3>
+                whileInView={{
+                  opacity: 1,
+                  y: 0,
+                }}
 
-            <p className="max-w-6xl text-lg leading-[2] text-gray-600">
-              {data.visionContent}
-            </p>
-          </motion.div>
+                viewport={{
+                  once: true,
+                }}
+
+                transition={{
+                  duration: 0.6,
+                  delay: index * 0.12,
+                }}
+
+                whileHover={
+                  reducedMotion
+                    ? {}
+                    : {
+                        y: -10,
+                      }
+                }
+
+                className="
+                  group
+                  relative
+                  overflow-hidden
+                  rounded-[26px]
+                  border
+                  border-white/10
+                  bg-white/[0.045]
+                  px-2
+                  py-8
+                  text-center
+                  backdrop-blur-md
+                  transition-colors
+                  hover:border-violet-400/40
+                  md:rounded-[32px]
+                  md:px-5
+                  md:py-12
+                "
+              >
+
+                {/* ICON */}
+
+                <div
+                  className={`
+                    mx-auto
+                    mb-6
+                    flex
+                    h-14
+                    w-14
+                    items-center
+                    justify-center
+                    rounded-2xl
+                    bg-gradient-to-br
+                    ${item.gradient}
+                    text-white
+                    shadow-xl
+                    transition-transform
+                    duration-500
+                    group-hover:rotate-12
+                    group-hover:scale-110
+                    md:h-16
+                    md:w-16
+                  `}
+                >
+                  <Icon size={28} />
+                </div>
+
+                {/* ANIMATED NUMBER */}
+
+                <div
+                  className="
+                    text-[clamp(1.45rem,3.4vw,3.5rem)]
+                    font-black
+                    tracking-tight
+                    text-white
+                  "
+                >
+                  <AnimatedCounter
+                    number={item.number}
+                    duration={2500}
+                  />
+
+                  <span className="text-violet-400">
+                    +
+                  </span>
+                </div>
+
+                {/* LABEL */}
+
+                <p className="mt-3 text-sm font-medium text-slate-400 md:text-lg">
+                  {item.label}
+                </p>
+
+                {/* HOVER BORDER */}
+
+                <div
+                  className={`
+                    absolute
+                    inset-x-0
+                    bottom-0
+                    h-1
+                    origin-left
+                    scale-x-0
+                    bg-gradient-to-r
+                    ${item.gradient}
+                    transition-transform
+                    duration-500
+                    group-hover:scale-x-100
+                  `}
+                />
+
+              </motion.div>
+            );
+          })}
 
         </div>
+
       </div>
     </section>
   );
