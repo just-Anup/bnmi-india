@@ -2,27 +2,62 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { account, databases } from '@/lib/appwrite'
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
+import { account, databases, storage } from '@/lib/appwrite'
 import QRCode from "qrcode";
-import { storage } from '@/lib/appwrite'
 import { ID, Query } from 'appwrite'
 import * as htmlToImage from "html-to-image";
-import { useRef } from "react";
-
 
 const BUCKET_ID = "6986e8a4001925504f6b"
 
 const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID
 
-const CACHE_KEY = "bnmi-franchise-cache";
-const CACHE_TIME = 60 * 60 * 1000; // 1 hour
+function ImageUpload({ field, label, savedUrl, onFile }) {
+  const [preview, setPreview] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+
+  return (
+    <div className="min-w-0 rounded-lg border border-gray-200 bg-white p-3">
+      <label htmlFor={field} className="text-sm font-medium text-gray-900">
+        {label}
+      </label>
+      <div className="my-2 flex h-20 items-center justify-center rounded-md bg-gray-50">
+        {preview || savedUrl ? (
+            <img
+              src={preview || savedUrl}
+              alt={`${preview ? "Selected" : "Saved"} ${label}`}
+              className="h-full max-w-full object-contain"
+            />
+            ) : (
+            <span className="text-sm text-gray-500">No image saved</span>
+          )}
+      </div>
+      <input
+        type="file"
+        id={field}
+        name={field}
+        accept="image/*"
+        onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            onFile(file || null);
+            setPreview(file ? URL.createObjectURL(file) : "");
+        }}
+        className="w-full rounded-lg border p-2 text-sm text-gray-800"
+      />
+      <p className="mt-2 text-xs text-gray-600">
+        {preview ? "Selected for upload" : savedUrl ? "Saved in Appwrite" : "Optional"}
+      </p>
+    </div>
+  );
+}
 
 export default function Dashboard() {
-
   const router = useRouter()
 
   const [pending, setPending] = useState([])
@@ -33,11 +68,9 @@ export default function Dashboard() {
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
 
-  // ✅ NEW STATES
   const [stats, setStats] = useState({})
   const [editing, setEditing] = useState(null)
   const [editData, setEditData] = useState({})
-
 
   const [selectedFranchise, setSelectedFranchise] = useState(null)
   const [showIdCard, setShowIdCard] = useState(false)
@@ -49,95 +82,25 @@ export default function Dashboard() {
   const [signatureFile, setSignatureFile] = useState(null)
   const [plans, setPlans] = useState([]);
 
-  const printRef = useRef();
-  /* ---------------- LOGIN CHECK ---------------- */
-
-  useEffect(() => {
-    const checkSession = async () => {
-      try {
-        const user = await account.get()
-        if (user.email !== 'bnmiindia123@gmail.com') {
-          router.replace('/login')
-        }
-      } catch {
-        router.replace('/login')
-      }
-    }
-    checkSession()
-  }, [])
-
-
-
   /* ---------------- FETCH DATA ---------------- */
 
-const fetchAll = async () => {
-
-  try {
-
+  const fetchAll = async () => {
     setLoading(true);
-
-    const response = await fetch("/api/fetch-franchise-data");
-
-    const data = await response.json();
-
-    console.log("FETCH DATA:", data);
-
-    if (data.success) {
-
-      setPending(
-        Array.isArray(data.pending)
-          ? data.pending
-          : []
-      );
-
-      setApproved(
-        Array.isArray(data.approved)
-          ? data.approved
-          : []
-      );
-
-      setRejected(
-        Array.isArray(data.rejected)
-          ? data.rejected
-          : []
-      );
-
-      localStorage.setItem(
-  CACHE_KEY,
-  JSON.stringify({
-    pending: Array.isArray(data.pending) ? data.pending : [],
-    approved: Array.isArray(data.approved) ? data.approved : [],
-    rejected: Array.isArray(data.rejected) ? data.rejected : [],
-    time: Date.now()
-  })
-);
-
-    } else {
-
-      console.log(data.error);
-
-      setPending([]);
-      setApproved([]);
-      setRejected([]);
-
+    try {
+      const response = await fetch("/api/fetch-franchise-data", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Could not load franchise data.");
+      }
+      setPending(Array.isArray(data.pending) ? data.pending : []);
+      setApproved(Array.isArray(data.approved) ? data.approved : []);
+      setRejected(Array.isArray(data.rejected) ? data.rejected : []);
+    } catch (error) {
+      alert(error?.message || "Could not load franchise data.");
+    } finally {
+      setLoading(false);
     }
-
-  } catch (err) {
-
-    console.error("FETCH ERROR:", err);
-
-    setPending([]);
-    setApproved([]);
-    setRejected([]);
-
-  } finally {
-
-    setLoading(false);
-
-  }
-
-};
-
+  };
 
   const openIdCard = (req) => {
     setSelectedFranchise(req)
@@ -149,12 +112,9 @@ const fetchAll = async () => {
     setShowPrint(true)
   }
 
-
-
   /* ---------------- DELETE ---------------- */
   const deleteFranchise = async (req) => {
     try {
-
       const confirmDelete = confirm("Are you sure you want to delete this franchise?")
 
       if (!confirmDelete) return
@@ -168,7 +128,6 @@ const fetchAll = async () => {
       alert("Franchise deleted successfully")
 
       fetchAll()
-
     } catch (error) {
       console.error(error)
       alert("Delete failed")
@@ -177,132 +136,112 @@ const fetchAll = async () => {
 
   /* ---------------- FETCH STATS ---------------- */
 
-const fetchStats = async () => {
+  const fetchStats = async () => {
+    try {
+      // =========================
+      // LOAD ALL TOGETHER
+      // =========================
 
-  try {
+      const [
+          admissions,
+          enquiries,
+          certificates
+        ] = await Promise.all([
 
-    // =========================
-    // LOAD ALL TOGETHER
-    // =========================
+          databases.listDocuments(
+            DATABASE_ID,
+            "student_admissions",
+            [
+              Query.limit(5000)
+            ]
+          ),
 
-   const [
-  admissions,
-  enquiries,
-  certificates
-] = await Promise.all([
+          databases.listDocuments(
+            DATABASE_ID,
+            "student_enquiries",
+            [
+              Query.limit(5000)
+            ]
+          ),
 
-  databases.listDocuments(
-    DATABASE_ID,
-    "student_admissions",
-    [
-      Query.limit(5000)
-    ]
-  ),
+          databases.listDocuments(
+            DATABASE_ID,
+            "certificates",
+            [
+              Query.limit(5000)
+            ]
+          )
 
-  databases.listDocuments(
-    DATABASE_ID,
-    "student_enquiries",
-    [
-      Query.limit(5000)
-    ]
-  ),
+        ]);
 
-  databases.listDocuments(
-    DATABASE_ID,
-    "certificates",
-    [
-      Query.limit(5000)
-    ]
-  )
+      const data = {};
 
-]);
+      // =========================
+      // ADMISSIONS COUNT
+      // =========================
 
-    const data = {};
+      admissions.documents.forEach((item) => {
+        const email = item.franchiseEmail;
 
-    // =========================
-    // ADMISSIONS COUNT
-    // =========================
+        if (!email) return;
 
-    admissions.documents.forEach((item) => {
+        if (!data[email]) {
+          data[email] = {
+            admissions: 0,
+            enquiries: 0,
+            courier: 0
+          };
+        }
 
-      const email = item.franchiseEmail;
+        data[email].admissions++;
+      });
 
-      if (!email) return;
+      // =========================
+      // ENQUIRIES COUNT
+      // =========================
 
-      if (!data[email]) {
+      enquiries.documents.forEach((item) => {
+        const email = item.franchiseEmail;
 
-        data[email] = {
-          admissions: 0,
-          enquiries: 0,
-          courier: 0
-        };
+        if (!email) return;
 
-      }
+        if (!data[email]) {
+          data[email] = {
+            admissions: 0,
+            enquiries: 0,
+            courier: 0
+          };
+        }
 
-      data[email].admissions++;
+        data[email].enquiries++;
+      });
 
-    });
+      // =========================
+      // COURIER WALLET
+      // =========================
 
-    // =========================
-    // ENQUIRIES COUNT
-    // =========================
+      certificates.documents.forEach((item) => {
+        const email = item.franchiseEmail;
 
-    enquiries.documents.forEach((item) => {
+        if (!email) return;
 
-      const email = item.franchiseEmail;
+        if (!data[email]) {
+          data[email] = {
+            admissions: 0,
+            enquiries: 0,
+            courier: 0
+          };
+        }
 
-      if (!email) return;
+        // ₹50 per certificate
+        data[email].courier += 50;
+      });
 
-      if (!data[email]) {
-
-        data[email] = {
-          admissions: 0,
-          enquiries: 0,
-          courier: 0
-        };
-
-      }
-
-      data[email].enquiries++;
-
-    });
-
-    // =========================
-    // COURIER WALLET
-    // =========================
-
-    certificates.documents.forEach((item) => {
-
-      const email = item.franchiseEmail;
-
-      if (!email) return;
-
-      if (!data[email]) {
-
-        data[email] = {
-          admissions: 0,
-          enquiries: 0,
-          courier: 0
-        };
-
-      }
-
-      // ₹50 per certificate
-      data[email].courier += 50;
-
-    });
-
-    console.log("FINAL STATS:", data);
-
-    setStats(data);
-
-  } catch (err) {
-
-    console.log("FETCH STATS ERROR:", err);
-
-  }
-
-};
+      setStats(data);
+    } catch (err) {
+      console.log("FETCH STATS ERROR:", err);
+    }
+  };
 
   const fetchPlans = async () => {
     try {
@@ -317,51 +256,47 @@ const fetchStats = async () => {
     }
   };
 
- useEffect(() => {
+  useEffect(() => {
+    let cancelled = false;
 
-  const cache = localStorage.getItem(CACHE_KEY);
-
-  if (cache) {
-
-    const parsed = JSON.parse(cache);
-
-    if (Date.now() - parsed.time < CACHE_TIME) {
-
-      console.log("Loaded Franchise Cache");
-
-      setPending(parsed.pending);
-      setApproved(parsed.approved);
-      setRejected(parsed.rejected);
-
-      setLoading(false);
-
-    } else {
-
-      fetchAll();
-
+    // Retire the previous one-hour copy of the franchise records.
+    try {
+      localStorage.removeItem("bnmi-franchise-cache");
+    } catch {
+      // The dashboard also works with browser storage disabled.
     }
 
-  } else {
+    const loadDashboard = async () => {
+      try {
+        const user = await account.get();
+        if (cancelled) return;
+        if (user.email !== 'bnmiindia123@gmail.com') {
+          router.replace('/login');
+          return;
+        }
+        fetchAll();
+        fetchStats();
+        fetchPlans();
+      } catch {
+        if (!cancelled) router.replace('/login');
+      }
+    };
 
-    fetchAll();
-
-  }
-
-  fetchStats();
-  fetchPlans();
-
-}, []);
+    loadDashboard();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   /* ---------------- APPROVE ---------------- */
   const fixQR = async (req) => {
     try {
+      const BASE_URL =
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        "https://www.bnmiindia.org";
 
-     const BASE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  "https://www.bnmiindia.org";
-
-const verifyUrl =
-  `${BASE_URL}/verify/${req.$id}`;
+      const verifyUrl =
+        `${BASE_URL}/verify/${req.$id}`;
 
       const qrCode = await QRCode.toDataURL(verifyUrl)
 
@@ -373,85 +308,67 @@ const verifyUrl =
       )
 
       alert("QR Updated")
-
     } catch (err) {
       console.error("FIX QR ERROR:", err)
       alert("QR fix failed")
     }
   }
-const approveFranchise = async (req) => {
+  const approveFranchise = async (req) => {
+    try {
+      const response = await fetch("/api/approve-franchise", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(req)
+      });
 
-  try {
+      const data = await response.json();
 
-    const response = await fetch("/api/approve-franchise", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(req)
-    });
+      // IMPORTANT
+      // DO NOT THROW ERROR IF DOC ALREADY CREATED
 
-    const data = await response.json();
+      if (data.success) {
+        alert("Franchise approved successfully");
 
-    console.log("APPROVE RESPONSE:", data);
+        fetchAll();
+      } else {
+        alert(data.error || "Approval failed");
+      }
+    } catch (err) {
+      console.error("APPROVE FRONTEND ERROR:", err);
 
-    // IMPORTANT
-    // DO NOT THROW ERROR IF DOC ALREADY CREATED
-
-    if (data.success) {
-
-      alert("Franchise approved successfully");
-
-      fetchAll();
-
-    } else {
-
-      alert(data.error || "Approval failed");
-
+      alert(err.message);
     }
-
-  } catch (err) {
-
-    console.error("APPROVE FRONTEND ERROR:", err);
-
-    alert(err.message);
-
-  }
-
-};
+  };
 
   /* ---------------- REJECT ---------------- */
 
-const rejectFranchise = async (req) => {
+  const rejectFranchise = async (req) => {
+    try {
+      const res = await fetch("/api/reject-franchise", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(req)
+      });
 
-  try {
+      const data = await res.json();
 
-    const res = await fetch("/api/reject-franchise", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(req)
-    });
+      if (!data.success) {
+        throw new Error(data.error || "Reject failed");
+      }
 
-    const data = await res.json();
+      alert("Franchise rejected successfully");
 
-    if (!data.success) {
-      throw new Error(data.error || "Reject failed");
+      fetchAll();
+    } catch (err) {
+      console.error(err);
+
+      alert(err.message);
     }
-
-    alert("Franchise rejected successfully");
-
-    fetchAll();
-
-  } catch (err) {
-
-    console.error(err);
-
-    alert(err.message);
-
-  }
-};
+  };
 
   /* ---------------- LOGIN ---------------- */
 
@@ -461,737 +378,408 @@ const rejectFranchise = async (req) => {
 
   /* ---------------- EDIT ---------------- */
 
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const editRequest = useRef(0);
+  const uploads = useRef(new Map());
+
   const openEdit = async (req) => {
-    try {
-      const current = await databases.getDocument(
-        DATABASE_ID,
-        "franchise_approved",
-        req.$id
-      );
-
-      setEditData({
-        ...current,
-        certificateDesign:
-          current.certificateDesign || "old"
-      });
-
-      setEditing(current.$id);
-
-    } catch (error) {
-      alert(
-        error.message ||
-        "Unable to load franchise."
-      );
-    }
-  }
-
-  const uploadFile = async (file) => {
-
-    if (!file) {
-      alert("No file selected")
-      return null
-    }
+    if (savingRef.current) return;
+    const request = ++editRequest.current;
 
     try {
+      const doc = await databases.getDocument(
+        DATABASE_ID, "franchise_approved", req.$id
+      );
+      if (request !== editRequest.current) return;
+      if (doc.$id !== req.$id) throw new Error("Wrong franchise document.");
 
-      const res = await storage.createFile(
-        BUCKET_ID,
-        ID.unique(),
-        file
-      )
+      setLogoFile(null);
+      setPhotoFile(null);
+      setCertificateLogoFile(null);
+      setSignatureFile(null);
+      uploads.current.clear();
 
-      console.log("UPLOAD SUCCESS:", res)
-
-      return res.$id
-
+      const original = { ...doc, certificateDesign: doc.certificateDesign || "old" };
+      setEditing(original);
+      setEditData({ ...original });
     } catch (err) {
-      console.error("UPDATE ERROR:", err);
-console.log("FULL ERROR", JSON.stringify(err, null, 2));
-
-alert(
-  err?.response?.message ||
-  err?.message ||
-  JSON.stringify(err)
-);
+      if (request === editRequest.current) alert(err.message);
     }
-  }
+  };
 
+  const saveEdit = async () => {
+    if (!editing || savingRef.current) return;
 
-const saveEdit = async () => {
-  try {
+    const id = editing.$id;
+    const collection = "franchise_approved";
+    const changes = {};
+    const fields = [
+      "certificateDesign", "name", "email", "password", "mobile",
+      "plan", "state", "city", "pincode", "instituteName", "atcCode",
+      "address", "verificationDate", "expireDate"
+    ];
 
-    let updatedData = {
-      certificateDesign:
-        editData.certificateDesign || "old",
+    for (const key of fields) {
+      if (editData[key] !== editing[key]) changes[key] = editData[key];
+    }
 
-      name: editData.name,
-      email: editData.email,
-      password: editData.password,
-      mobile: editData.mobile,
-      plan: editData.plan,
-      state: editData.state,
-      city: editData.city,
-      pincode: editData.pincode,
-      instituteName: editData.instituteName,
-      atcCode: editData.atcCode,
-      address: editData.address,
-      verificationDate: editData.verificationDate,
-      expireDate: editData.expireDate,
-    };
+    const files = Object.entries({
+      logo: logoFile,
+      ownerPhoto: photoFile,
+      certificateLogo: certificateLogoFile,
+      signature: signatureFile
+    }).filter(([, file]) => file);
 
-    // IMPORTANT:
-    // Wallet is managed separately from franchise editing.
-    // Prevent old wallet data from overwriting latest balance.
-    delete updatedData.wallet;
-    delete updatedData.courierWallet;
-    delete updatedData.lastRecharge;
+    const name = editData.newPlanName?.trim();
+    const amount = editData.newPlanAmount;
+    if ((name || amount) && (!name || !amount || !Number.isFinite(Number(amount)))) {
+      return alert("Enter both a custom plan name and amount.");
+    }
+    if (!files.length && !Object.keys(changes).length && !name) {
+      return alert("Choose an image or edit a field first.");
+    }
 
+    savingRef.current = true;
+    setSaving(true);
+    let stage = "Preparing the update";
 
-    // =====================================================
-    // LOGO
-    // =====================================================
+    try {
+      for (const [key, file] of files) {
+        stage = `Uploading ${key}`;
+        if (!file.size) throw new Error("The selected file is empty.");
 
-    let oldLogoFileId = null;
+        if (!uploads.current.has(file)) {
+          const result = await storage.createFile(BUCKET_ID, ID.unique(), file);
+          if (!result?.$id) throw new Error("No file ID returned.");
+          const url = storage.getFileView(BUCKET_ID, result.$id).toString();
+          if (!url) throw new Error("No file URL returned.");
+          uploads.current.set(file, url);
+        }
+        changes[key] = uploads.current.get(file);
+      }
 
-    if (logoFile) {
+      if (name) {
+        stage = "Creating the custom plan";
+        const plan = await databases.createDocument(
+          DATABASE_ID, "franchise_plans", ID.unique(), { name, amount: Number(amount) }
+        );
+        changes.plan = name;
+        setPlans((list) => [...list, plan]);
+        setEditData((d) => ({ ...d, plan: name, newPlanName: "", newPlanAmount: "" }));
+      }
+
+      stage = "Updating the approved franchise";
+      await databases.updateDocument(DATABASE_ID, collection, id, changes);
 
       try {
+        localStorage.removeItem("bnmi-franchise-cache");
+      } catch {
+        // Browser storage may be disabled.
+      }
 
-        console.log("Uploading new logo:", logoFile);
+      stage = "Update sent, but verification failed";
+      const saved = await databases.getDocument(DATABASE_ID, collection, id);
+      if (saved.$id !== id) throw new Error("Document ID mismatch.");
 
-        // ---------------------------------------------
-        // 1. Get OLD logo file ID from existing URL
-        // ---------------------------------------------
-        if (editData.logo) {
-
-          try {
-
-            const oldLogoUrl = new URL(editData.logo);
-
-            const pathParts = oldLogoUrl.pathname.split("/");
-
-            const filesIndex = pathParts.indexOf("files");
-
-            if (filesIndex !== -1 && pathParts[filesIndex + 1]) {
-              oldLogoFileId = pathParts[filesIndex + 1];
-
-              console.log(
-                "Old logo file ID:",
-                oldLogoFileId
-              );
-            }
-
-          } catch (error) {
-
-            console.log(
-              "Could not extract old logo file ID:",
-              error
-            );
-
-          }
-
+      for (const [key] of files) {
+        if (saved[key] !== changes[key]) {
+          throw new Error(`The saved ${key} does not match the uploaded file.`);
         }
+      }
 
+      setApproved((list) => list.map((item) => item.$id === id ? saved : item));
 
-        // ---------------------------------------------
-        // 2. Upload NEW logo
-        // ---------------------------------------------
-
-        const res = await storage.createFile(
-          BUCKET_ID,
-          ID.unique(),
-          logoFile
-        );
-
-        console.log(
-          "New logo uploaded:",
-          res.$id
-        );
-
-
-        // ---------------------------------------------
-        // 3. Create NEW logo URL
-        // ---------------------------------------------
-
-        const newLogoUrl =
-          `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${res.$id}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}&v=${Date.now()}`;
-
-
-        // ---------------------------------------------
-        // 4. Put NEW logo URL into database update
-        // ---------------------------------------------
-
-        updatedData.logo = newLogoUrl;
-
-
-        // ---------------------------------------------
-        // 5. Update database FIRST
-        // ---------------------------------------------
-
-        await databases.updateDocument(
-          DATABASE_ID,
-          "franchise_approved",
-          editing,
-          updatedData
-        );
-
-
-        // ---------------------------------------------
-        // 6. Database successfully updated
-        //    NOW delete OLD logo
-        // ---------------------------------------------
-
-        if (oldLogoFileId) {
-
-          try {
-
-            await storage.deleteFile(
-              BUCKET_ID,
-              oldLogoFileId
-            );
-
-            console.log(
-              "Old logo deleted:",
-              oldLogoFileId
-            );
-
-          } catch (deleteError) {
-
-            // Don't fail the entire update if
-            // old logo deletion fails.
-
-            console.error(
-              "OLD LOGO DELETE ERROR:",
-              deleteError
-            );
-
-          }
-
+      const warnings = [];
+      const userId = editing.userId;
+      const syncLogin = async (path, data) => {
+        try {
+          if (!userId || userId === "manual-user") throw new Error("No linked user.");
+          const res = await fetch(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId, ...data })
+          });
+          const body = await res.json();
+          if (!res.ok || !body.success) throw new Error(body.error || "Sync failed.");
+        } catch (err) {
+          warnings.push(`Login sync failed (${path}). ${err.message}`);
         }
+      };
 
-      } catch (logoError) {
+      if (changes.email) await syncLogin("/api/change-email", { email: changes.email });
+      if (changes.password) {
+        await syncLogin("/api/change-password", { newPassword: changes.password });
+      }
 
-        console.error(
-          "LOGO UPDATE ERROR:",
-          logoError
+      uploads.current.clear();
+      setEditing(null);
+      setEditData({});
+      setLogoFile(null);
+      setPhotoFile(null);
+      setCertificateLogoFile(null);
+      setSignatureFile(null);
+
+      alert([
+          changes.signature ? "Signature saved and verified." : "Franchise updated.",
+          `Approved document ID: ${id}`,
+          ...warnings
+      ].join("\n"));
+    } catch (err) {
+      alert(`${stage}.\n${collection} / ${id}\n${err?.response?.message || err.message}`);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const fixUser = async (req) => {
+    try {
+      // ✅ 1. Create / Get user
+      const res = await fetch("/api/create-user", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          email: req.email,
+          password: req.password
+        })
+      });
+
+      const data = await res.json();
+
+      if (!data.userId) {
+        throw new Error(data.error || "User creation failed");
+      }
+
+      const userId = data.userId;
+
+      // ✅ 2. FORCE UPDATE PASSWORD IN AUTH (IMPORTANT)
+      await fetch("/api/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          userId,
+          newPassword: req.password
+        })
+      });
+
+      // ✅ 3. Save userId in DB
+      await databases.updateDocument(
+        DATABASE_ID,
+        "franchise_approved",
+        req.$id,
+        { userId }
+      );
+
+      alert("User fixed successfully ✅");
+
+      fetchAll();
+    } catch (err) {
+      console.error(err);
+      alert("Fix failed: " + err.message);
+    }
+  };
+  /* ---------------- FILTER ---------------- */
+
+  const getCurrentData = () => {
+    let data = [];
+
+    // =========================
+    // PENDING
+    // =========================
+
+    if (activeTab === "pending") {
+      // REMOVE ALREADY APPROVED REQUESTS
+      data = pending.filter((item) => {
+        if (!item) return false;
+
+        const alreadyApproved = approved.some(
+          (a) => a.requestId === item.$id
         );
 
-        alert(
-          "Logo update failed: " +
-          (logoError?.message || "Unknown error")
-        );
+        return !alreadyApproved;
+      });
+    }
 
+    // =========================
+    // APPROVED
+    // =========================
+
+    if (activeTab === "approved") {
+      data = approved;
+    }
+
+    // =========================
+    // REJECTED
+    // =========================
+
+    if (activeTab === "rejected") {
+      data = rejected;
+    }
+
+    // =========================
+    // SEARCH FILTER
+    // =========================
+
+    return data.filter((item) => {
+      if (!item) return false
+
+      const searchText = search.toLowerCase();
+
+      return (
+        (item.name || "").toLowerCase().includes(searchText) ||
+        (item.email || "").toLowerCase().includes(searchText) ||
+        (item.instituteName || "").toLowerCase().includes(searchText) ||
+        (item.amcCode || "").toLowerCase().includes(searchText) ||
+        (item.atcCode || "").toLowerCase().includes(searchText) ||
+        (item.mobile || "").toLowerCase().includes(searchText) ||
+        (item.state || "").toLowerCase().includes(searchText) ||
+        (item.city || "").toLowerCase().includes(searchText) ||
+        (item.pincode || "").toLowerCase().includes(searchText)
+      );
+    });
+  };
+
+  const handleDownload = async () => {
+    try {
+      const node = document.getElementById("print-area");
+
+      if (!node) {
+        alert("ID Card not found");
         return;
       }
 
-    } else {
+      const rect = node.getBoundingClientRect();
 
-      // =================================================
-      // NO NEW LOGO
-      // Just update normal franchise information
-      // =================================================
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // ✅ FIX IMAGE ISSUE
+      const images = node.querySelectorAll("img");
+      for (let img of images) {
+        if (!img.src.startsWith("data:")) {
+          try {
+            const res = await fetch(img.src);
+            const blob = await res.blob();
+
+            const base64 = await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result);
+                reader.readAsDataURL(blob);
+            });
+
+            img.src = base64;
+          } catch (e) {
+            console.log("IMG ERROR:", e);
+          }
+        }
+      }
+
+      const dataUrl = await htmlToImage.toPng(node, {
+        quality: 1,
+        pixelRatio: 3,
+        cacheBust: true,
+        width: rect.width,
+        height: rect.height,
+        style: {
+          width: rect.width + "px",
+          height: rect.height + "px"
+        }
+      });
+
+      const link = document.createElement("a");
+      link.download = `${selectedFranchise?.name || "id-card"}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch (err) {
+      console.log("DOWNLOAD ERROR:", err);
+    }
+  };
+
+  const formatDate = (date) => {
+    if (!date) return "N/A"
+
+    const d = new Date(date)
+
+    if (isNaN(d.getTime())) return "N/A"
+
+    return d.toLocaleDateString("en-GB") // DD/MM/YYYY
+  }
+
+  const getIssueDate = () => {
+    return selectedFranchise?.issueDate || selectedFranchise?.$createdAt;
+  };
+
+  const getExpiryDate = () => {
+    const base = new Date(getIssueDate());
+    if (isNaN(base)) return null;
+
+    base.setFullYear(base.getFullYear() + 1);
+    return base;
+  };
+
+  const toggleStatus = async (req) => {
+    try {
+      const newStatus = !(req.isActive ?? true);
 
       await databases.updateDocument(
         DATABASE_ID,
         "franchise_approved",
-        editing,
-        updatedData
-      );
-
-    }
-
-
-    // =====================================================
-    // CERTIFICATE LOGO
-    // =====================================================
-
-    if (certificateLogoFile) {
-
-      const res = await storage.createFile(
-        BUCKET_ID,
-        ID.unique(),
-        certificateLogoFile
-      );
-
-      updatedData.certificateLogo =
-        `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${res.$id}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}&v=${Date.now()}`;
-
-    }
-
-
-    // =====================================================
-    // OWNER PHOTO
-    // =====================================================
-
-    if (photoFile) {
-
-      try {
-
-        console.log(
-          "Uploading owner photo:",
-          photoFile
-        );
-
-        const res = await storage.createFile(
-          BUCKET_ID,
-          ID.unique(),
-          photoFile
-        );
-
-        console.log(
-          "Photo upload success:",
-          res.$id
-        );
-
-        updatedData.ownerPhoto =
-          `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${res.$id}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}&v=${Date.now()}`;
-
-      } catch (error) {
-
-        console.error(
-          "PHOTO UPLOAD ERROR:",
-          error
-        );
-
-        alert(
-          JSON.stringify(error, null, 2)
-        );
-
-        return;
-      }
-
-    }
-
-
-    // =====================================================
-    // SIGNATURE
-    // =====================================================
-
-    if (signatureFile) {
-
-      const res = await storage.createFile(
-        BUCKET_ID,
-        ID.unique(),
-        signatureFile
-      );
-
-      updatedData.signature =
-        `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/${BUCKET_ID}/files/${res.$id}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}&v=${Date.now()}`;
-
-    }
-
-
-    // =====================================================
-    // CUSTOM PLAN
-    // =====================================================
-
-    if (
-      editData.newPlanName &&
-      editData.newPlanAmount
-    ) {
-
-      await databases.createDocument(
-        DATABASE_ID,
-        "franchise_plans",
-        ID.unique(),
+        req.$id,
         {
-          name: editData.newPlanName,
-          amount: Number(editData.newPlanAmount),
+          isActive: newStatus
         }
       );
 
-      updatedData.plan =
-        editData.newPlanName;
-    }
-
-
-    delete updatedData.newPlanName;
-    delete updatedData.newPlanAmount;
-
-
-    // =====================================================
-    // REMOVE FILE OBJECTS
-    // =====================================================
-
-    delete updatedData.logoFile;
-    delete updatedData.certificateLogoFile;
-    delete updatedData.photoFile;
-    delete updatedData.signatureFile;
-
-
-    // =====================================================
-    // IMPORTANT
-    // If logo was NOT changed, we already updated DB above.
-    // If other files/details were changed, update DB again
-    // with the latest values.
-    // =====================================================
-
-    await databases.updateDocument(
-      DATABASE_ID,
-      "franchise_approved",
-      editing,
-      updatedData
-    );
-
-
-    // =====================================================
-    // UPDATE AUTH EMAIL
-    // =====================================================
-
-    if (editData.email && editData.userId) {
-
-      await fetch("/api/change-email", {
-        method: "POST",
-
-        headers: {
-          "Content-Type": "application/json"
-        },
-
-        body: JSON.stringify({
-          userId: editData.userId,
-          email: editData.email
-        })
-      });
-
-    }
-
-
-    // =====================================================
-    // UPDATE AUTH PASSWORD
-    // =====================================================
-
-    if (editData.password && editData.userId) {
-
-      await fetch("/api/change-password", {
-        method: "POST",
-
-        headers: {
-          "Content-Type": "application/json"
-        },
-
-        body: JSON.stringify({
-          userId: editData.userId,
-          newPassword: editData.password
-        })
-      });
-
-    }
-
-
-    // =====================================================
-    // CLEAR CACHE
-    // =====================================================
-
-    localStorage.removeItem(CACHE_KEY);
-
-
-    alert("Updated successfully");
-
-
-    setEditing(null);
-
-
-    // Fetch latest database data
-    await fetchAll();
-
-
-  } catch (err) {
-
-    console.error(
-      "UPDATE ERROR:",
-      err
-    );
-
-    alert(
-      err?.message ||
-      "Update failed"
-    );
-
-  }
-};
-
-
-
-const fixUser = async (req) => {
-  try {
-    // ✅ 1. Create / Get user
-    const res = await fetch("/api/create-user", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        email: req.email,
-        password: req.password
-      })
-    });
-
-    const data = await res.json();
-
-    if (!data.userId) {
-      throw new Error(data.error || "User creation failed");
-    }
-
-    const userId = data.userId;
-
-    // ✅ 2. FORCE UPDATE PASSWORD IN AUTH (IMPORTANT)
-    await fetch("/api/change-password", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        userId,
-        newPassword: req.password
-      })
-    });
-
-    // ✅ 3. Save userId in DB
-    await databases.updateDocument(
-      DATABASE_ID,
-      "franchise_approved",
-      req.$id,
-      { userId }
-    );
-
-    alert("User fixed successfully ✅");
-
-    fetchAll();
-
-  } catch (err) {
-    console.error(err);
-    alert("Fix failed: " + err.message);
-  }
-};
-  /* ---------------- FILTER ---------------- */
-
- const getCurrentData = () => {
-
-  let data = [];
-
-  // =========================
-  // PENDING
-  // =========================
-
-  if (activeTab === "pending") {
-
-    // REMOVE ALREADY APPROVED REQUESTS
-    data = pending.filter((item) => {
-
-      if (!item) return false;
-
-      const alreadyApproved = approved.some(
-        (a) => a.requestId === item.$id
+      alert(
+        newStatus
+          ? "Franchise Activated Successfully"
+          : "Franchise Deactivated Successfully"
       );
 
-      return !alreadyApproved;
-    });
-
-  }
-
-  // =========================
-  // APPROVED
-  // =========================
-
-  if (activeTab === "approved") {
-    data = approved;
-  }
-
-  // =========================
-  // REJECTED
-  // =========================
-
-  if (activeTab === "rejected") {
-    data = rejected;
-  }
-
-  // =========================
-  // SEARCH FILTER
-  // =========================
-
-  return data.filter((item) => {
-
-    if (!item) return false
-
-    const searchText = search.toLowerCase();
-
-  return (
-  (item.name || "").toLowerCase().includes(searchText) ||
-  (item.email || "").toLowerCase().includes(searchText) ||
-  (item.instituteName || "").toLowerCase().includes(searchText) ||
-  (item.amcCode || "").toLowerCase().includes(searchText) ||
-  (item.atcCode || "").toLowerCase().includes(searchText) ||
-  (item.mobile || "").toLowerCase().includes(searchText) ||
-  (item.state || "").toLowerCase().includes(searchText) ||
-  (item.city || "").toLowerCase().includes(searchText) ||
-  (item.pincode || "").toLowerCase().includes(searchText)
-);
-
-  });
-
-};
-
-  
-
-  const toBase64 = async (url) => {
-  const res = await fetch(url);
-  const blob = await res.blob();
-
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result);
-    reader.readAsDataURL(blob);
-  });
-};
-
-  const handleDownload = async () => {
-  try {
-    const node = document.getElementById("print-area");
-
-    if (!node) {
-      alert("ID Card not found");
-      return;
+      fetchAll();
+    } catch (error) {
+      console.error(error);
+      alert("Status update failed");
     }
-
-    const rect = node.getBoundingClientRect();
-
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    // ✅ FIX IMAGE ISSUE
-    const images = node.querySelectorAll("img");
-    for (let img of images) {
-      if (!img.src.startsWith("data:")) {
-        try {
-          const res = await fetch(img.src);
-          const blob = await res.blob();
-
-          const base64 = await new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result);
-            reader.readAsDataURL(blob);
-          });
-
-          img.src = base64;
-        } catch (e) {
-          console.log("IMG ERROR:", e);
-        }
-      }
-    }
-
-    const dataUrl = await htmlToImage.toPng(node, {
-      quality: 1,
-      pixelRatio: 3,
-      cacheBust: true,
-      width: rect.width,
-      height: rect.height,
-      style: {
-        width: rect.width + "px",
-        height: rect.height + "px"
-      }
-    });
-
-    const link = document.createElement("a");
-    link.download = `${selectedFranchise?.name || "id-card"}.png`;
-    link.href = dataUrl;
-    link.click();
-
-  } catch (err) {
-    console.log("DOWNLOAD ERROR:", err);
-  }
-};
-
-
-const formatDate = (date) => {
-  if (!date) return "N/A"
-
-  const d = new Date(date)
-
-  if (isNaN(d.getTime())) return "N/A"
-
-  return d.toLocaleDateString("en-GB") // DD/MM/YYYY
-}
-
-
-const getIssueDate = () => {
-  return selectedFranchise?.issueDate || selectedFranchise?.$createdAt;
-};
-
-const getExpiryDate = () => {
-  const base = new Date(getIssueDate());
-  if (isNaN(base)) return null;
-
-  base.setFullYear(base.getFullYear() + 1);
-  return base;
-};
-
-const toggleStatus = async (req) => {
-  try {
-
-    const newStatus = !(req.isActive ?? true);
-
-    await databases.updateDocument(
-      DATABASE_ID,
-      "franchise_approved",
-      req.$id,
-      {
-        isActive: newStatus
-      }
-    );
-
-    alert(
-      newStatus
-        ? "Franchise Activated Successfully"
-        : "Franchise Deactivated Successfully"
-    );
-
-    fetchAll();
-
-  } catch (error) {
-    console.error(error);
-    alert("Status update failed");
-  }
-};
+  };
   if (loading) return <div className="p-10">Loading...</div>
-
-
 
   return (
     <>
-  <div className="min-h-screen bg-gray-50 p-4 md:p-6 lg:p-8">
+      <div className="min-h-screen bg-gray-50 p-4 md:p-6 lg:p-8">
 
         {/* Header */}
         <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-gray-800 mb-6 md:mb-8">
           Franchise Dashboard
         </h1>
         <button
-  onClick={() => {
-    localStorage.removeItem(CACHE_KEY);
-    fetchAll();
-  }}
-  className="bg-blue-600 text-white px-4 py-2 rounded-lg mb-5"
->
-  🔄 Refresh Data
-</button>
+          onClick={fetchAll}
+          className="bg-blue-600 text-white px-4 py-2 rounded-lg mb-5"
+        >
+          🔄 Refresh Data
+        </button>
 
         {/* Tabs */}
-   <div className="flex flex-wrap gap-3 mb-6">
-         <Tab
-  label={`Pending (${
-    pending.filter((item) => {
+        <div className="flex flex-wrap gap-3 mb-6">
+          <Tab
+            label={`Pending (${
+            pending.filter((item) => {
+              if (!item) return false;
 
-      if (!item) return false;
+              const alreadyApproved = approved.some(
+                (a) => a.requestId === item.$id
+              );
 
-      const alreadyApproved = approved.some(
-        (a) => a.requestId === item.$id
-      );
-
-      return !alreadyApproved;
-
-    }).length
-  })`}
-  active={activeTab === 'pending'}
-  onClick={() => setActiveTab('pending')}
-/>
+              return !alreadyApproved;
+            }).length
+            })`}
+            active={activeTab === 'pending'}
+            onClick={() => setActiveTab('pending')}
+          />
           <Tab label={`Approved (${approved.length})`} active={activeTab === 'approved'} onClick={() => setActiveTab('approved')} />
           <Tab label={`Rejected (${rejected.length})`} active={activeTab === 'rejected'} onClick={() => setActiveTab('rejected')} />
         </div>
@@ -1200,7 +788,7 @@ const toggleStatus = async (req) => {
         <div className="mb-8">
           <input
             type="text"
-placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pincode..."
+            placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pincode..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full bg-white border border-gray-200 px-5 py-3 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
@@ -1216,61 +804,61 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
             </div>
           )}
 
-       {getCurrentData().map((req) => (
+          {getCurrentData().map((req) => (
             <div
               key={req.$id}
-            className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition p-4 md:p-6 flex flex-col lg:flex-row justify-between gap-4 md:gap-6"
+              className="bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md transition p-4 md:p-6 flex flex-col lg:flex-row justify-between gap-4 md:gap-6"
             >
 
               {/* LEFT */}
-             <div className="flex-1 min-w-[250px] space-y-1 text-sm text-gray-700">
+              <div className="flex-1 min-w-[250px] space-y-1 text-sm text-gray-700">
 
                 <h3 className="text-lg font-semibold text-gray-900">
-                  
-                   Institute: {req?.instituteName}
+
+                  Institute: {req?.instituteName}
                 </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-  <p><b>Name:</b> {req.name}</p>
-  <p><b>Email:</b> {req.email}</p>
-  <p><b>Password:</b> {req.password}</p>
-  <p><b>Mobile:</b> {req.mobile}</p>
-  <p><b>State:</b> {req.state}</p>
-  <p><b>City:</b> {req.city}</p>
-  <p><b>Pincode:</b> {req.pincode}</p>
-  <p><b>ATC Code:</b> {req.atcCode}</p>
-  <p><b>Address:</b> {req.address}</p>
-  <p><b>Amc Code:</b> {req.amcCode}</p>
-</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                  <p><b>Name:</b> {req.name}</p>
+                  <p><b>Email:</b> {req.email}</p>
+                  <p><b>Password:</b> {req.password}</p>
+                  <p><b>Mobile:</b> {req.mobile}</p>
+                  <p><b>State:</b> {req.state}</p>
+                  <p><b>City:</b> {req.city}</p>
+                  <p><b>Pincode:</b> {req.pincode}</p>
+                  <p><b>ATC Code:</b> {req.atcCode}</p>
+                  <p><b>Address:</b> {req.address}</p>
+                  <p><b>Amc Code:</b> {req.amcCode}</p>
+                </div>
                 {/* Stats */}
-               
-               <div className="flex flex-wrap gap-4 mt-4">
 
-  <span className="bg-blue-100 text-blue-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
-    Admissions: {stats[req.email]?.admissions || 0}
-  </span>
+                <div className="flex flex-wrap gap-4 mt-4">
 
-  <span className="bg-purple-100 text-purple-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
-    Enquiries: {stats[req.email]?.enquiries || 0}
-  </span>
+                  <span className="bg-blue-100 text-blue-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
+                    Admissions: {stats[req.email]?.admissions || 0}
+                  </span>
 
-  <span className="bg-green-100 text-green-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
-    Wallet: ₹{req.wallet || "0.00"}
-  </span>
+                  <span className="bg-purple-100 text-purple-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
+                    Enquiries: {stats[req.email]?.enquiries || 0}
+                  </span>
 
-  <span className="bg-orange-100 text-orange-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
-    Courier Wallet: ₹{req.courierWallet || "0.00"}
-  </span>
+                  <span className="bg-green-100 text-green-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
+                    Wallet: ₹{req.wallet || "0.00"}
+                  </span>
 
-</div>
+                  <span className="bg-orange-100 text-orange-700 px-5 py-3 rounded-xl text-base font-bold shadow-sm">
+                    Courier Wallet: ₹{req.courierWallet || "0.00"}
+                  </span>
+
+                </div>
               </div>
-                      {/* RIGHT */}
-            <div className="w-full lg:w-auto flex flex-wrap items-center gap-3 justify-start lg:justify-end">
+              {/* RIGHT */}
+              <div className="w-full lg:w-auto flex flex-wrap items-center gap-3 justify-start lg:justify-end">
 
                 {/* Pending */}
                 {activeTab === 'pending' && (
-                <div className="flex flex-wrap gap-2 md:gap-3">
-                 
+                  <div className="flex flex-wrap gap-2 md:gap-3">
+
                     <ActionBtn label="Approve" color="green" onClick={() => approveFranchise(req)} />
                     <ActionBtn label="Reject" color="red" onClick={() => rejectFranchise(req)} />
                   </div>
@@ -1283,30 +871,30 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
                     {req.logo && (
                       <img
                         src={req.logo}
-                      className="h-12 w-12 md:h-14 md:w-14 rounded-lg object-cover border"
+                        className="h-12 w-12 md:h-14 md:w-14 rounded-lg object-cover border"
                       />
                     )}
 
                     <ActionBtn label="Fix QR" color="purple" onClick={() => fixQR(req)} />
-                      <ActionBtn label="Fix User" color="purple" onClick={() => fixUser(req)} />
+                    <ActionBtn label="Fix User" color="purple" onClick={() => fixUser(req)} />
                     <ActionBtn label="Login" color="blue" onClick={() => loginAsFranchise(req)} />
                     <ActionBtn label="Edit" color="yellow" onClick={() => openEdit(req)} />
                     <ActionBtn
-  label="ATC"
-  color="indigo"
-  onClick={() => req && openIdCard(req)}
-/>
+                      label="ATC"
+                      color="indigo"
+                      onClick={() => req && openIdCard(req)}
+                    />
                     <ActionBtn
-  label="Print"
-  color="dark"
-  onClick={() => req && openPrint(req)}
-/>
+                      label="Print"
+                      color="dark"
+                      onClick={() => req && openPrint(req)}
+                    />
                     <ActionBtn label="Delete" color="red" onClick={() => deleteFranchise(req)} />
-                      <ActionBtn
-  label={req.isActive === false ? "Activate" : "Deactivate"}
-  color={req.isActive === false ? "green" : "red"}
-  onClick={() => toggleStatus(req)}
-/>
+                    <ActionBtn
+                      label={req.isActive === false ? "Activate" : "Deactivate"}
+                      color={req.isActive === false ? "green" : "red"}
+                      onClick={() => toggleStatus(req)}
+                    />
                   </div>
                 )}
 
@@ -1321,313 +909,279 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
       {/* ✅ EDIT MODAL */}
 
       {editing && (
-        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-3">
 
-          <div className="bg-white p-4 md:p-6 w-full max-w-2xl rounded-xl shadow-xl space-y-6 max-h-[90vh] overflow-y-auto">
-
-            <h2 className="text-2xl font-bold text-center border-b pb-3">
-              Edit Franchise Details
-            </h2>
-
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-slate-900">
-
-              <label
-                htmlFor="certificateDesign"
-                className="block text-sm font-semibold"
-              >
-                Certificate and Marksheet Design
-              </label>
-
-              <select
-                id="certificateDesign"
-                className="mt-2 w-full rounded-lg border border-indigo-200 bg-white p-3"
-
-                value={
-                  editData.certificateDesign || "old"
-                }
-
-                onChange={(e) =>
-                  setEditData({
-                    ...editData,
-                    certificateDesign: e.target.value
-                  })
-                }
-              >
-                <option value="old">
-                  Old Certificate and Marksheet
-                </option>
-
-                <option value="new">
-                  New Certificate and Marksheet
-                </option>
-              </select>
-
-              <p className="mt-2 text-sm text-slate-600">
-                Applies to future approvals, including
-                pending applications, across all four
-                course types. Previously approved
-                documents keep their design.
-              </p>
-
-            </div>
-
-            {/* -------- BASIC DETAILS -------- */}
-
-   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-
-              <div>
-                <label className="text-sm font-medium">Name</label>
-                <input
-                  type="text"
-                  value={editData.name || ""}
-                  onChange={(e) => setEditData({ ...editData, name: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
+          <div
+            key={editing.$id}
+            aria-busy={saving}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl bg-white p-4 text-gray-900 shadow-xl md:p-6"
+          >
+            <fieldset disabled={saving} className="min-w-0 space-y-6">
+              <div className="border-b pb-3 text-center">
+                <h2 className="text-2xl font-bold">Edit Franchise Details</h2>
+                <p className="mt-1 break-all text-xs text-gray-600">
+                  Approved document ID: {editing.$id}
+                </p>
               </div>
 
-              <div>
-                <label className="text-sm font-medium">Email</label>
-                <input
-                  type="text"
-                  value={editData.email || ""}
-                  onChange={(e) => setEditData({ ...editData, email: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-slate-900">
 
-              <div>
-                <label className="text-sm font-medium">Password</label>
-                <input
-                  type="text"
-                  value={editData.password || ""}
-                  onChange={(e) => setEditData({ ...editData, password: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
+                <label
+                  htmlFor="certificateDesign"
+                  className="block text-sm font-semibold"
+                >
+                  Certificate and Marksheet Design
+                </label>
 
-              <div>
-                <label className="text-sm font-medium">Mobile</label>
-                <input
-                  type="text"
-                  value={editData.mobile || ""}
-                  onChange={(e) => setEditData({ ...editData, mobile: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium">Select Plan</label>
                 <select
-                  value={editData.plan || ""}
+                  id="certificateDesign"
+                  className="mt-2 w-full rounded-lg border border-indigo-200 bg-white p-3"
+
+                  value={
+                    editData.certificateDesign || "old"
+                  }
+
                   onChange={(e) =>
-                    setEditData({ ...editData, plan: e.target.value })
+                    setEditData({
+                      ...editData,
+                      certificateDesign: e.target.value
+                    })
+                  }
+                >
+                  <option value="old">
+                    Old Certificate and Marksheet
+                  </option>
+
+                  <option value="new">
+                    New Certificate and Marksheet
+                  </option>
+                </select>
+
+                <p className="mt-2 text-sm text-slate-600">
+                  Applies to future approvals, including
+                  pending applications, across all four
+                  course types. Previously approved
+                  documents keep their design.
+                </p>
+
+              </div>
+
+              {/* -------- BASIC DETAILS -------- */}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+                <div>
+                  <label className="text-sm font-medium">Name</label>
+                  <input
+                    type="text"
+                    value={editData.name || ""}
+                    onChange={(e) => setEditData({ ...editData, name: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">Email</label>
+                  <input
+                    type="text"
+                    value={editData.email || ""}
+                    onChange={(e) => setEditData({ ...editData, email: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">Password</label>
+                  <input
+                    type="text"
+                    value={editData.password || ""}
+                    onChange={(e) => setEditData({ ...editData, password: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">Mobile</label>
+                  <input
+                    type="text"
+                    value={editData.mobile || ""}
+                    onChange={(e) => setEditData({ ...editData, mobile: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Select Plan</label>
+                  <select
+                    value={editData.plan || ""}
+                    onChange={(e) =>
+                      setEditData({ ...editData, plan: e.target.value })
+                    }
+                    className="w-full border p-3 rounded-lg"
+                  >
+                    <option value="">--Select Plan--</option>
+
+                    {plans.map((plan) => (
+                      <option key={plan.$id} value={plan.name}>
+                        {plan.name} (₹{plan.amount})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Custom Plan Name"
+                  value={editData.newPlanName || ""}
+                  onChange={(e) =>
+                    setEditData({ ...editData, newPlanName: e.target.value })
                   }
                   className="w-full border p-3 rounded-lg"
-                >
-                  <option value="">--Select Plan--</option>
+                />
 
-                  {plans.map((plan) => (
-                    <option key={plan.$id} value={plan.name}>
-                      {plan.name} (₹{plan.amount})
-                    </option>
+                <input
+                  type="number"
+                  placeholder="Custom Plan Amount"
+                  value={editData.newPlanAmount || ""}
+                  onChange={(e) =>
+                    setEditData({ ...editData, newPlanAmount: e.target.value })
+                  }
+                  className="w-full border p-3 rounded-lg mt-2"
+                />
+
+                <div>
+                  <label className="text-sm font-medium">State</label>
+                  <input
+                    type="text"
+                    value={editData.state || ""}
+                    onChange={(e) => setEditData({ ...editData, state: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">City</label>
+
+                  <input
+                    type="text"
+                    value={editData.city || ""}
+                    onChange={(e) => setEditData({ ...editData, city: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">Pincode</label>
+                  <input
+                    type="text"
+                    value={editData.pincode || ""}
+                    onChange={(e) => setEditData({ ...editData, pincode: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">Institute</label>
+                  <input
+                    type="text"
+                    value={editData.instituteName || ""}
+                    onChange={(e) => setEditData({ ...editData, instituteName: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-sm font-medium">ATC Code</label>
+                  <input
+                    type="text"
+                    value={editData.atcCode || ""}
+                    onChange={(e) => setEditData({ ...editData, atcCode: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="text-sm font-medium">Address</label>
+                  <textarea
+                    value={editData.address || ""}
+                    onChange={(e) => setEditData({ ...editData, address: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
+                    rows={3}
+                  />
+                </div>
+
+              </div>
+
+              <div className="space-y-3 border-t pt-4">
+                <h3 className="font-semibold text-gray-700">Upload Documents</h3>
+                <p className="text-sm text-gray-600">
+                  Choose only the images you want to replace. Other images will stay unchanged.
+                </p>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {[
+                    ["ownerPhoto", "Owner Photo", setPhotoFile],
+                    ["logo", "Logo", setLogoFile],
+                    ["certificateLogo", "Certificate Logo", setCertificateLogoFile],
+                    ["signature", "Signature", setSignatureFile],
+                  ].map(([field, label, onFile]) => (
+                  <ImageUpload
+                    key={field}
+                    field={field}
+                    label={label}
+                    savedUrl={editing[field]}
+                    onFile={onFile}
+                  />
                   ))}
-                </select>
-              </div>
-              <input
-  type="text"
-  placeholder="Custom Plan Name"
-  value={editData.newPlanName || ""}
-  onChange={(e) =>
-    setEditData({ ...editData, newPlanName: e.target.value })
-  }
-  className="w-full border p-3 rounded-lg"
-/>
-
-<input
-  type="number"
-  placeholder="Custom Plan Amount"
-  value={editData.newPlanAmount || ""}
-  onChange={(e) =>
-    setEditData({ ...editData, newPlanAmount: e.target.value })
-  }
-  className="w-full border p-3 rounded-lg mt-2"
-/>
-
-              <div>
-                <label className="text-sm font-medium">State</label>
-                <input
-                  type="text"
-                  value={editData.state || ""}
-                  onChange={(e) => setEditData({ ...editData, state: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
+                </div>
               </div>
 
-              <div>
-                <label className="text-sm font-medium">City</label>
+              {/* -------- DATE SECTION -------- */}
 
-
-                <input
-                  type="text"
-                  value={editData.city || ""}
-                  onChange={(e) => setEditData({ ...editData, city: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium">Pincode</label>
-                <input
-                  type="text"
-                  value={editData.pincode || ""}
-                  onChange={(e) => setEditData({ ...editData, pincode: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium">Institute</label>
-                <input
-                  type="text"
-                  value={editData.instituteName || ""}
-                  onChange={(e) => setEditData({ ...editData, instituteName: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm font-medium">ATC Code</label>
-                <input
-                  type="text"
-                  value={editData.atcCode || ""}
-                  onChange={(e) => setEditData({ ...editData, atcCode: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
-
-              <div className="col-span-2">
-                <label className="text-sm font-medium">Address</label>
-                <textarea
-                  value={editData.address || ""}
-                  onChange={(e) => setEditData({ ...editData, address: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                  rows={3}
-                />
-              </div>
-
-            </div>
-
-            {/* -------- FILE UPLOAD SECTION -------- */}
-
-            <div className="border-t pt-4 space-y-3">
-
-              <h3 className="font-semibold text-gray-700">
-                Upload Documents
-              </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="border-t pt-4 grid grid-cols-2 gap-4">
 
                 <div>
-                  <label className="text-sm">Owner Photo</label>
+                  <label className="text-sm font-medium">Verification Date</label>
                   <input
-                    type="file"
-                    accept="image/*"
-                  onChange={(e) => setPhotoFile(e.target.files[0])}
-
-                    className="w-full border p-2 rounded-lg"
+                    type="date"
+                    value={editData.verificationDate || ""}
+                    onChange={(e) => setEditData({ ...editData, verificationDate: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
                   />
                 </div>
 
                 <div>
-                  <label className="text-sm">Logo</label>
+                  <label className="text-sm font-medium">Expire Date</label>
                   <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setLogoFile(e.target.files[0])}
-                    className="w-full border p-2 rounded-lg"
-                  />
-                </div>             
-
-                <div>
-  <label className="text-sm">Certificate Logo</label>
-
-  <input
-    type="file"
-    accept="image/*"
-    onChange={(e) =>
-      setCertificateLogoFile(e.target.files[0])
-    }
-    className="w-full border p-2 rounded-lg"
-  />
-</div>                    
-              
-                <div>
-                  <label className="text-sm">Signature</label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setSignatureFile(e.target.files[0])}
-                    className="w-full border p-2 rounded-lg"
+                    type="date"
+                    value={editData.expireDate || ""}
+                    onChange={(e) => setEditData({ ...editData, expireDate: e.target.value })}
+                    className="w-full border p-3 rounded-lg"
                   />
                 </div>
 
               </div>
 
-            </div>
-
-            {/* -------- DATE SECTION -------- */}
-
-            <div className="border-t pt-4 grid grid-cols-2 gap-4">
-
-              <div>
-                <label className="text-sm font-medium">Verification Date</label>
-                <input
-                  type="date"
-                  value={editData.verificationDate || ""}
-                  onChange={(e) => setEditData({ ...editData, verificationDate: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
+              <div className="flex justify-end gap-4 border-t pt-4">
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="rounded-lg bg-gray-200 px-5 py-2 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={saveEdit}
+                  className="rounded-lg bg-green-700 px-5 py-2 text-white disabled:opacity-60"
+                >
+                  {saving ? "Saving…" : "Save Changes"}
+                </button>
               </div>
-
-              <div>
-                <label className="text-sm font-medium">Expire Date</label>
-                <input
-                  type="date"
-                  value={editData.expireDate || ""}
-                  onChange={(e) => setEditData({ ...editData, expireDate: e.target.value })}
-                  className="w-full border p-3 rounded-lg"
-                />
-              </div>
-
-            </div>
-
-            {/* -------- ACTION BUTTONS -------- */}
-
-            <div className="flex justify-end gap-4 pt-4 border-t">
-
-              <button
-                onClick={() => setEditing(null)}
-                className="px-5 py-2 bg-gray-300 rounded-lg"
-              >
-                Cancel
-              </button>
-
-              <button
-                onClick={saveEdit}
-                className="px-5 py-2 bg-green-600 text-white rounded-lg"
-              >
-                Save Changes
-              </button>
-
-            </div>
-
+            </fieldset>
           </div>
-
         </div>
       )}
 
-
       {showIdCard && selectedFranchise && (
-      <div className="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-start overflow-y-auto z-50 p-6">
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-start overflow-y-auto z-50 p-6">
 
           <div className="bg-white p-4 md:p-6 relative max-w-full overflow-auto">
 
@@ -1655,12 +1209,12 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
               {/* ----------- DYNAMIC TEXT ----------- */}
 
               {/* Institute Name (RED CENTER) */}
-          
-<div className="absolute top-[480px] left-0 w-full flex justify-center px-20">
-  <h1 className="text-red-600 text-2xl font-bold text-center break-words leading-tight max-w-[650px]">
-    {selectedFranchise?.instituteName}
-  </h1>
-</div>
+
+              <div className="absolute top-[480px] left-0 w-full flex justify-center px-20">
+                <h1 className="text-red-600 text-2xl font-bold text-center break-words leading-tight max-w-[650px]">
+                  {selectedFranchise?.instituteName}
+                </h1>
+              </div>
 
               {/* ATC Code */}
               <div className="absolute top-[620px] left-[304px] font-bold">
@@ -1671,33 +1225,31 @@ placeholder="Search by institute, name, ATC/AMC code, mobile, state, city, pinco
               <div className="absolute top-[590px] w-full text-center font-semibold">
                 Applicant Name :  {selectedFranchise?.name}
               </div>
-                  
+
               {/* Address */}
               <div className="absolute top-[540px] w-full text-center text-sm px-20 font-semibold">
                 {selectedFranchise?.address}  {selectedFranchise?.city}, {selectedFranchise?.state} - {selectedFranchise?.pincode}
               </div>
 
-               
-
               {/* Issue Date */}
-<div className="absolute bottom-[90px] left-[330px] text-xs font-semibold">
-  Issue Date: {formatDate(getIssueDate())}
-</div>
+              <div className="absolute bottom-[90px] left-[330px] text-xs font-semibold">
+                Issue Date: {formatDate(getIssueDate())}
+              </div>
 
-{/* Expiry Date */}
-<div className="absolute bottom-[70px] left-[330px] text-xs font-semibold">
-Expiry Date: {formatDate(getExpiryDate())}
-</div>
+              {/* Expiry Date */}
+              <div className="absolute bottom-[70px] left-[330px] text-xs font-semibold">
+                Expiry Date: {formatDate(getExpiryDate())}
+              </div>
 
             </div>
 
             {/* PRINT BUTTON */}
-           <button
-  onClick={handleDownload}
-  className="bg-green-600 text-white px-6 py-2 mb-6 ml-4"
->
-  Download Certificate
-</button>
+            <button
+              onClick={handleDownload}
+              className="bg-green-600 text-white px-6 py-2 mb-6 ml-4"
+            >
+              Download Certificate
+            </button>
 
           </div>
 
@@ -1727,11 +1279,9 @@ Expiry Date: {formatDate(getExpiryDate())}
               </h2>
               <p>{selectedFranchise?.name}</p>
 
-
               <p>{selectedFranchise?.address}</p>
 
               <p>Mobile: {selectedFranchise?.mobile}</p>
-
 
               <p>
                 {selectedFranchise?.city}, {selectedFranchise?.state} - {selectedFranchise?.pincode}
@@ -1751,15 +1301,12 @@ Expiry Date: {formatDate(getExpiryDate())}
         </div>
       )}
 
-
     </>
 
   )
 }
 
-
 function ActionBtn({ label, color, onClick }) {
-
   const colors = {
     blue: "from-blue-500 to-cyan-500",
     green: "from-green-500 to-emerald-500",

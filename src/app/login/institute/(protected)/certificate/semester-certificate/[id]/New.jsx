@@ -941,15 +941,20 @@ function CertificateFace({
           FRANCHISE DIRECTOR SIGNATURE
       ====================================== */}
 
-      {picture(
-        director,
-        "Institute director signature",
-        108,
-        1050,
-        164,
-        57
-      )}
+   {picture(
+  director,
+  "Institute director signature",
 
+  108,    // LEFT
+  1050,   // TOP
+  164,    // WIDTH
+  57,     // HEIGHT
+
+  {
+    objectFit: "contain",
+    backgroundColor: "transparent",
+  }
+)}
       {/* ======================================
           FRANCHISE DIRECTOR NAME
       ====================================== */}

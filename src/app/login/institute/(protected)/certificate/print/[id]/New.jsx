@@ -1767,24 +1767,20 @@ function CertificateFace({
       {/* ============================================= */}
       {/* 13. FRANCHISE DIRECTOR SIGNATURE */}
       {/* ============================================= */}
+{picture(
+  director,
+  "Institute director signature",
 
-      {picture(
-        director,
+  108,    // LEFT
+  1050,   // TOP
+  164,    // WIDTH
+  57,     // HEIGHT
 
-        "Institute director signature",
-
-        108,    // LEFT
-        1050,   // TOP
-
-        164,    // WIDTH
-        57,     // HEIGHT
-
-        {
-          objectFit: "contain",
-
-          backgroundColor: "#ffffff",
-        }
-      )}
+  {
+    objectFit: "contain",
+    backgroundColor: "transparent",
+  }
+)}
 
 
       {/* ============================================= */}
