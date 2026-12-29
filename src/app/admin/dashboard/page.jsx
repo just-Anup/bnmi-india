@@ -18,8 +18,12 @@ import {
   DollarSign,
   ShoppingCart,
   CreditCard,
-  FileText
+  FileText,
+  Smartphone,
+  ArrowUpRight,
 } from "lucide-react";
+
+import Link from "next/link";
 
 import { databases } from "@/lib/appwrite";
 
@@ -203,19 +207,121 @@ const loadDashboard = async () => {
 
     <div className="min-h-screen bg-gradient-to-br from-gray-100 via-white to-blue-50 p-4 md:p-8">
 
-      {/* HEADER */}
+    {/* HEADER */}
 
-      <div className="mb-6">
+<div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
 
-        <h1 className="text-2xl md:text-3xl font-bold">
-          Dashboard
-        </h1>
+  {/* DASHBOARD TITLE */}
 
-        <p className="text-gray-500">
-          Welcome to BNMI Dashboard
-        </p>
+  <div>
+    <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
+      Dashboard
+    </h1>
 
-      </div>
+    <p className="mt-1 text-gray-500">
+      Welcome to BNMI Dashboard
+    </p>
+  </div>
+
+  {/* MOBILE APP MANAGEMENT */}
+
+  <Link
+    href="/mobile-admin"
+    className="
+      group
+      relative
+      flex
+      items-center
+      justify-between
+      gap-5
+      overflow-hidden
+      rounded-2xl
+      bg-gradient-to-r
+      from-blue-700
+      via-blue-600
+      to-indigo-700
+      px-5
+      py-4
+      text-white
+      shadow-lg
+      shadow-blue-200
+      transition-all
+      duration-300
+      hover:-translate-y-1
+      hover:shadow-xl
+      hover:shadow-blue-300
+      active:scale-95
+    "
+  >
+
+    {/* DECORATIVE BACKGROUND */}
+
+    <div
+      className="
+        absolute
+        -right-8
+        -top-10
+        h-32
+        w-32
+        rounded-full
+        bg-white/10
+        transition-transform
+        duration-500
+        group-hover:scale-150
+      "
+    />
+
+    {/* MOBILE ICON */}
+
+    <div
+      className="
+        relative
+        flex
+        h-12
+        w-12
+        shrink-0
+        items-center
+        justify-center
+        rounded-xl
+        bg-white/20
+        transition-transform
+        duration-300
+        group-hover:rotate-6
+      "
+    >
+      <Smartphone size={26} />
+    </div>
+
+    {/* BUTTON INFORMATION */}
+
+    <div className="relative flex-1">
+
+      <h3 className="text-base font-bold">
+        Manage Mobile App
+      </h3>
+
+      <p className="mt-1 text-xs text-blue-100">
+        Manage banners & course posters
+      </p>
+
+    </div>
+
+    {/* ARROW ICON */}
+
+    <ArrowUpRight
+      size={22}
+      className="
+        relative
+        transition-transform
+        duration-300
+        group-hover:translate-x-1
+        group-hover:-translate-y-1
+      "
+    />
+
+  </Link>
+
+</div>
 
       {/* STATS */}
 
