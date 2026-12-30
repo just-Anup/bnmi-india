@@ -768,7 +768,7 @@ ctx.restore();
 
             {/* BACKGROUND */}
             <img
-              src="/ATC.png"
+              src="/ATC.jpeg"
               className="w-full h-auto block"
             />
 
