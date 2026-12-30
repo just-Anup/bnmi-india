@@ -1,68 +1,62 @@
-import { Client, Databases, Query } from "node-appwrite";
-import { NextResponse } from "next/server";
+import {
+  admin,
+  services,
+  list,
+  Query,
+  json,
+  errorResponse,
+} from "@/lib/learning-server";
 
-const client = new Client();
-
-client
-  .setEndpoint(process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT)
-  .setProject(process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID)
-  .setKey(process.env.APPWRITE_API_KEY);
-
-const databases = new Databases(client);
-
-const DATABASE_ID =
-  process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+export const runtime = "nodejs";
 
 export async function GET(request) {
-
   try {
+    // Verify BNMI administrator
 
-    const pendingRes = await databases.listDocuments(
-      DATABASE_ID,
-      "franchise_requests",
-      [
-        Query.limit(5000),
-        Query.orderDesc("$createdAt")
-      ]
-    );
+    await admin(request);
 
-    const approvedRes = await databases.listDocuments(
-      DATABASE_ID,
-      "franchise_approved",
-      [
-        Query.limit(5000),
-        Query.orderDesc("$createdAt")
-      ]
-    );
+    // Connect to Appwrite
 
-    const rejectedRes = await databases.listDocuments(
-      DATABASE_ID,
-      "franchise_rejected",
-      [
-        Query.limit(5000),
-        Query.orderDesc("$createdAt")
-      ]
-    );
+    const { db } = services();
 
-    return NextResponse.json({
+    // Fetch all documents with pagination
+
+    const read = (collection) =>
+      list(
+        db,
+        collection,
+        [
+          Query.orderDesc("$createdAt"),
+        ]
+      );
+
+    // Fetch all three collections
+
+    const [
+      pending,
+      approved,
+      rejected,
+    ] = await Promise.all([
+      read("franchise_requests"),
+
+      read("franchise_approved"),
+
+      read("franchise_rejected"),
+    ]);
+
+    // Return franchise records
+
+    return json({
       success: true,
-      pending: pendingRes.documents || [],
-      approved: approvedRes.documents || [],
-      rejected: rejectedRes.documents || []
+
+      pending,
+
+      approved,
+
+      rejected,
     });
 
-  } catch (err) {
-
-    console.error("FETCH API ERROR:", err);
-
-    return NextResponse.json({
-      success: false,
-      error: err.message,
-      pending: [],
-      approved: [],
-      rejected: []
-    });
-
+  } catch (error) {
+    return errorResponse(error);
   }
-
 }

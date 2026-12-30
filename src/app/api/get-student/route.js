@@ -1,79 +1,115 @@
-import { databases } from "@/lib/appwrite";
-import { Query } from "appwrite";
+import {
+  DB,
+  Query,
+  services,
+  student,
+  safeProfile,
+  json,
+  errorResponse,
+} from "@/lib/learning-server";
 
-const DATABASE_ID = process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID;
+export const runtime = "nodejs";
 
-export async function GET(req) {
+export async function GET(request) {
   try {
-    const { searchParams } = new URL(req.url);
-    const studentId = searchParams.get("id");
+    // Connect to Appwrite
 
-    if (!studentId) {
-      return new Response(JSON.stringify({ error: "Missing ID" }), { status: 400 });
-    }
+    const { db } = services();
 
-    // ✅ 1. FETCH STUDENT
-    const studentRes = await databases.listDocuments(
-      DATABASE_ID,
-      "student_admissions", // ✅ YOUR REAL COLLECTION
-      [Query.equal("studentId", studentId)]
+    // Verify admitted student session
+
+    const { profile } = await student(
+      request,
+      db,
+      true
     );
 
-    if (studentRes.documents.length === 0) {
-      return new Response(JSON.stringify({ error: "Student not found" }), { status: 404 });
-    }
+    // Read requested student ID
 
-    const student = studentRes.documents[0];
+    const id = new URL(
+      request.url
+    ).searchParams.get("id");
 
-    // ✅ 2. FETCH MARKS
-    let marksArray = [];
-
-    const marksRes = await databases.listDocuments(
-      DATABASE_ID,
-      "exam_results",
-      [Query.equal("studentId", studentId)]
+    const ownId = String(
+      profile.studentId || profile.$id
     );
 
-    if (marksRes.documents.length > 0) {
-      const resultDoc = marksRes.documents[0];
+    // Prevent access to other students
 
-      if (resultDoc.marksArray) {
-        marksArray = JSON.parse(resultDoc.marksArray);
-      }
-    }
-
-    // ✅ 3. FETCH FRANCHISE (LOGO + SIGNATURE)
-    let franchiseData = {};
-
-    if (student.franchiseId) {
-      const franchiseRes = await databases.listDocuments(
-        DATABASE_ID,
-        "franchise_approved",
-        [Query.equal("franchiseId", student.franchiseId)]
+    if (!id || id !== ownId) {
+      return json(
+        {
+          error: "Access denied.",
+        },
+        403
       );
-
-      if (franchiseRes.documents.length > 0) {
-        franchiseData = franchiseRes.documents[0];
-      }
     }
 
-    // ✅ FINAL MERGED DATA (IMPORTANT)
-    const finalData = {
-      ...student,
-      marksArray,
-      logo: franchiseData.logo || null,
-      franchiseSignature: franchiseData.signature || null,
-    };
+    // Fetch examination marks
 
-    return new Response(JSON.stringify(finalData), {
-      headers: { "Content-Type": "application/json" },
+    const marks = await db.listDocuments(
+      DB,
+      "exam_results",
+      [
+        Query.equal(
+          "studentId",
+          ownId
+        ),
+
+        Query.limit(1),
+      ]
+    );
+
+    const raw =
+      marks.documents[0]?.marksArray;
+
+    const parsed =
+      typeof raw === "string" && raw
+        ? JSON.parse(raw)
+        : raw;
+
+    // Fetch franchise information
+
+    let centre;
+
+    if (profile.franchiseId) {
+      const result =
+        await db.listDocuments(
+          DB,
+          "franchise_approved",
+          [
+            Query.equal(
+              "franchiseId",
+              profile.franchiseId
+            ),
+
+            Query.limit(1),
+          ]
+        );
+
+      centre = result.documents[0];
+    }
+
+    // Return authorised student details
+
+    return json({
+      ...safeProfile(profile),
+
+      studentId: ownId,
+
+      marksArray:
+        Array.isArray(parsed)
+          ? parsed
+          : [],
+
+      logo:
+        centre?.logo || null,
+
+      franchiseSignature:
+        centre?.signature || null,
     });
 
-  } catch (err) {
-    console.log("API ERROR:", err);
-
-    return new Response(JSON.stringify({ error: "Server error" }), {
-      status: 500,
-    });
+  } catch (error) {
+    return errorResponse(error);
   }
 }

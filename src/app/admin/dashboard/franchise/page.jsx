@@ -87,7 +87,18 @@ export default function Dashboard() {
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/fetch-franchise-data", { cache: "no-store" });
+    const { jwt } = await account.createJWT();
+
+const response = await fetch(
+  "/api/fetch-franchise-data",
+  {
+    headers: {
+      "x-appwrite-jwt": jwt,
+    },
+
+    cache: "no-store",
+  }
+);
       const data = await response.json();
       if (!response.ok || !data.success) {
         throw new Error(data.error || "Could not load franchise data.");

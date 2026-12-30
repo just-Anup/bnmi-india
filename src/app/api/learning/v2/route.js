@@ -1,3 +1,4 @@
+import { learningUser } from "@/lib/learner";
 import {
   services,
   student,
@@ -41,11 +42,9 @@ export async function GET(request) {
       url.searchParams.get("action") ||
       "catalog";
 
-    const s = await student(
-      request,
-      db,
-      action === "profile"
-    );
+    const s = action === "profile"
+      ? await student(request, db, true)
+      : await learningUser(request, db, false);
 
     // Student profile
 
@@ -92,6 +91,15 @@ export async function GET(request) {
           .map((p) => p.courseId)
       );
 
+      const counts = new Map();
+      if (s?.kind === "learner") {
+        const progress = await list(db, C.progress, [
+          Query.equal("studentId", s.profile.$id),
+        ]);
+        for (const row of progress) {
+          counts.set(row.courseId, (counts.get(row.courseId) || 0) + 1);
+        }
+      }
       return json({
         signedIn: !!s,
 
@@ -99,6 +107,7 @@ export async function GET(request) {
           ...courseView(c),
 
           owned: owned.has(c.$id),
+          ...(s?.kind === "learner" ? { completedCount: counts.get(c.$id) || 0 } : {}),
 
           admitted: admitted(s, c),
         })),
@@ -198,7 +207,7 @@ export async function POST(request) {
       b.courseId
     );
 
-    const s = await student(
+    const s = await learningUser(
       request,
       db,
       b.action !== "play"
